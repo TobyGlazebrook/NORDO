@@ -73,7 +73,7 @@ internal sealed class Captioner : IDisposable
                     s.DelayMs.Add(total);
                     delay = $", on screen {total:F0} ms after speech ended";
                 }
-                Console.WriteLine($"  {s.Engine.Name,-15} {(text.Length > 0 ? text : "(nothing recognised)")}");
+                Console.WriteLine($"  {s.Engine.Name,-15} {(text.Length > 0 ? text : "(call not understood)")}");
                 Console.WriteLine($"  {"",-15} decoded in {decodeMs:F0} ms{delay}");
             }
         }

@@ -70,6 +70,9 @@ internal static class Engines
     /// <summary>Models that need the whole call before they can transcribe it.</summary>
     private sealed class OfflineEngine : IEngine
     {
+        // Seconds of silence to add at each end, tried in turn until something is recognised.
+        private static readonly double[] Padding = [0, 0.15, 0.3];
+
         private readonly OfflineRecognizer _recognizer;
 
         public OfflineEngine(string name, OfflineModelConfig model, int threads, string? hotwords = null, float bias = 0)
@@ -92,6 +95,21 @@ internal static class Engines
         public string Name { get; }
 
         public string Transcribe(float[] audio)
+        {
+            // Parakeet sometimes returns nothing for a clear call that starts and stops abruptly.
+            // Silence around it helps, but costs some callsigns when biased, so only failed calls get it.
+            foreach (var seconds in Padding)
+            {
+                var silence = (int)(seconds * 16_000);
+                var padded = new float[audio.Length + 2 * silence];
+                audio.CopyTo(padded, silence);
+                var text = Decode(padded);
+                if (text.Length > 0) return text;
+            }
+            return "";
+        }
+
+        private string Decode(float[] audio)
         {
             using var stream = _recognizer.CreateStream();
             // Radio calls are fast and full of digits, so Whisper's default token limit can cut them short.

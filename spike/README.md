@@ -77,6 +77,8 @@ dotnet run -c Release -- file recordings/NAME.wav --engine all --expect said.txt
 
 It takes the package, tanker and AWACS callsigns, and shows the flight and print time so you can spot an old file. Keep a copy with each recording, as BMS overwrites it. The briefing replaces `callsigns.txt`; add `--callsigns FILE` as well for people outside the package. HTML briefings must be off in BMS.
 
+"Call not understood" means someone spoke but the engine returned nothing, even after retries. The summary counts these, so note them as well as the score.
+
 The spec's target is 90% of callsigns and digits. The score is strict: "for" doesn't count as "four".
 
 For a true delay figure, run `live` with one engine and BMS running. The delay includes about 0.4 seconds of waiting to be sure the person has finished.

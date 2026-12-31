@@ -20,5 +20,6 @@ Run these from `spike/`:
 - Recognition and radio splitting were tested on synthetic audio only. Parakeet and Whisper small both scored 89%: 37 of 38 digits, but only 5 of 9 callsigns; Parakeet was about five times faster.
 - Biasing Parakeet towards the callsign list raised callsigns from 5 to 7 of 9 on the same clip. Strength 1.5 invented none; 3 invented one when the list held unused callsigns, and 5 invented many.
 - `--briefing` takes callsigns from a printed BMS briefing. On synthetic calls using that mission's names, biasing raised callsigns from 24-33% to 63-67% with radio-style filtering, and invented none.
-- Parakeet returned nothing at all for some clear calls on those same clips (up to 6 of 38), with or without biasing. Whisper small, run on one of the clips, dropped none and got 99% of digits, but only 25% of callsigns. The choice of model is still open.
+- Parakeet returns nothing for some clear calls that start and stop abruptly. The spike retries those with silence added at each end, which cut dropped calls from 16 to 2 of 157 across four synthetic clips. Padding every call instead costs callsigns when biasing is on.
+- Whisper small, run on one of those clips, dropped none and got 99% of digits, but only 25% of callsigns. Biased Parakeet with retries leads so far (86-90% overall), and Whisper could be a last resort for calls that still fail.
 - sherpa-onnx 2.0.4 needs a separate step to turn text into phonemes for Piper voices. Consider Windows voices first for spoken replies.

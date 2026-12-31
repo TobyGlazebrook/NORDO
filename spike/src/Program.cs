@@ -188,6 +188,8 @@ static void Summarise(Captioner captioner)
     {
         var line = $"  {s.Engine.Name,-15} median {Median(s.DecodeMs):F0} ms per call, {s.DecodeMs.Sum() / 1000 / s.AudioSeconds:F2}x real time";
         if (s.DelayMs.Count > 0) line += $", median {Median(s.DelayMs):F0} ms from end of speech to caption";
+        var failed = s.Text.Count(t => t.Length == 0);
+        if (failed > 0) line += $", {failed} of {s.Text.Count} calls not understood";
         Console.WriteLine(line);
     }
 }
