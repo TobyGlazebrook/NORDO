@@ -1,0 +1,15 @@
+# Third-party notices
+
+Nordo is licensed under MPL-2.0. The parts below keep their own licences. None of them is stored in this repo except the sample recording.
+
+| Part | How it's used | Licence |
+| --- | --- | --- |
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | NuGet package for speech recognition | Apache-2.0 |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Included in the sherpa-onnx package | MIT |
+| [Silero VAD](https://github.com/snakers4/silero-vad) | Finds speech; downloaded on first run | MIT |
+| [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) by NVIDIA | Default speech model, in sherpa-onnx's ONNX conversion; downloaded on first run | CC BY 4.0 |
+| [Whisper small.en](https://github.com/openai/whisper) by OpenAI | Optional speech model; downloaded when chosen | MIT |
+| [Streaming Zipformer](https://huggingface.co/Zengwei/icefall-asr-librispeech-streaming-zipformer-2023-05-17) | Optional speech model; downloaded when chosen | Apache-2.0 |
+| [LibriTTS-R](http://www.openslr.org/141/) voices, through [Piper](https://github.com/rhasspy/piper) | Generated the speech in `spike/samples/calls.wav`, which was then filtered and mixed with noise | CC BY 4.0 (dataset) |
+
+`spike/src/ProcessLoopback.cs` follows the approach of Microsoft's [ApplicationLoopback sample](https://github.com/microsoft/Windows-classic-samples/tree/main/Samples/ApplicationLoopback) (MIT).

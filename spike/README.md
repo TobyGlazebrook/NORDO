@@ -1,0 +1,89 @@
+# NordoBMS spike
+
+A console app that captions Falcon BMS radio voice. It exists to answer three questions before anything else is built:
+
+1. Can we capture the voice client's audio on its own?
+2. Does IVC's `offset = 2` separate UHF and VHF?
+3. Do callsigns and numbers survive transcription?
+
+Speech recognition runs on your PC. The app goes online only to download models.
+
+## Set up
+
+You need Windows 11 (Windows 10 may work) and the .NET 10 SDK:
+
+```powershell
+winget install Microsoft.DotNet.SDK.10
+```
+
+Run every command below from this `spike` folder. Check it without BMS first, using the sample. The first run downloads a 480 MB model.
+
+```powershell
+dotnet run -c Release -- file samples/calls.wav --expect samples/calls.txt
+```
+
+You should see nine calls marked UHF, VHF or CENTRE, and a score of about 85%. The sample is synthetic speech, so treat that score as a check that things work, not as a measure of accuracy.
+
+## Prepare IVC
+
+Close IVC, back up `IVC Client.ini` in the `Bin\x86\IVC` folder of your BMS install, then set:
+
+```ini
+offset = 2
+nofx = 1
+hum-level = -40
+hiss-level = -40
+log = 1
+```
+
+If the file doesn't exist, create it. Remove any `#` in front of these lines, as it disables them.
+
+## Test live
+
+You need at least one other person talking. Start IVC and connect, then run:
+
+```powershell
+dotnet run -c Release -- live
+```
+
+1. **Capture:** play music in another app as well. Captions should cover only the radio.
+2. **Separation:** ask someone to call on UHF, then VHF, then Guard. The labels should read UHF, VHF and CENTRE. Note the "ears differ by" figures.
+3. **Volume:** turn a cockpit radio down and see whether captions get worse.
+4. **Speaker names:** open `radio-log.txt` in the IVC folder and look for the callsigns of people who spoke. IVC overwrites this file each time it starts.
+
+"CENTRE" means both ears carried the same call. If every call says CENTRE, the offset setting isn't being applied. "Ears differ by" is misleading when two people talk at once.
+
+## Measure accuracy
+
+Get everyone's agreement, then record a real session:
+
+```powershell
+dotnet run -c Release -- live --record
+```
+
+Listen back and write down what was really said, in order, in a text file. Add your squadron's callsigns to `callsigns.txt`, then compare all three models:
+
+```powershell
+dotnet run -c Release -- file recordings/NAME.wav --engine all --expect said.txt
+```
+
+The spec's target is 90% of callsigns and digits. The score is strict: "for" doesn't count as "four".
+
+For a true delay figure, run `live` with one engine and BMS running. The delay includes about 0.4 seconds of waiting to be sure the person has finished.
+
+## Limits
+
+- Captions appear after each call ends. `zipformer` could caption mid-call, but the spike doesn't do that yet.
+- Two people talking at once on the *same* radio will be garbled.
+- There is no overlay, speaker matching or spoken reply.
+
+## Code
+
+| File | Job |
+| --- | --- |
+| `ProcessLoopback.cs` | Captures one process's audio through Windows |
+| `RadioSplitter.cs` | Finds calls and decides which radio they came from |
+| `Engines.cs` | Wraps the three speech models behind one interface |
+| `Captioner.cs` | Runs recognition in the background and prints captions |
+| `Score.cs` | Scores callsigns and digits against what was really said |
+| `Models.cs` | Downloads and unpacks models |

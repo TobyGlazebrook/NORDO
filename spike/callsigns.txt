@@ -1,0 +1,9 @@
+# One callsign word per line. Scoring counts these words and every digit.
+# Replace with the callsigns your squadron uses.
+viper
+falcon
+cowboy
+hawkeye
+gamble
+chalice
+panther
