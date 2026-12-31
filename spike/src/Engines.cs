@@ -37,9 +37,9 @@ internal static class Engines
     /// <summary>Parakeet, nudged towards the callsign list. Too strong a nudge could invent callsigns nobody said.</summary>
     private static OfflineEngine Biased(string name, string folder, Options options)
     {
-        var callsigns = Score.LoadCallsigns(options.Callsigns);
+        var callsigns = options.LoadCallsigns();
         if (callsigns.Count == 0)
-            throw new ArgumentException($"{name} needs at least one callsign in {options.Callsigns}.");
+            throw new ArgumentException($"{name} needs at least one callsign.");
 
         // sherpa-onnx splits the callsigns into the model's word pieces, and needs those pieces with a rank for each.
         var vocabulary = Path.Combine(folder, "bpe.vocab");

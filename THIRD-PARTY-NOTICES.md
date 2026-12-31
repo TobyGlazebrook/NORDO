@@ -11,5 +11,7 @@ Nordo is licensed under MPL-2.0. The parts below keep their own licences. None o
 | [Whisper small.en](https://github.com/openai/whisper) by OpenAI | Optional speech model; downloaded when chosen | MIT |
 | [Streaming Zipformer](https://huggingface.co/Zengwei/icefall-asr-librispeech-streaming-zipformer-2023-05-17) | Optional speech model; downloaded when chosen | Apache-2.0 |
 | [LibriTTS-R](http://www.openslr.org/141/) voices, through [Piper](https://github.com/rhasspy/piper) | Generated the speech in `spike/samples/calls.wav`, which was then filtered and mixed with noise | CC BY 4.0 (dataset) |
+| [xUnit](https://github.com/xunit/xunit) and its Visual Studio runner | NuGet packages for unit tests | Apache-2.0 |
+| [Microsoft.NET.Test.Sdk](https://github.com/microsoft/vstest) | NuGet package for unit tests | MIT |
 
 `spike/src/ProcessLoopback.cs` follows the approach of Microsoft's [ApplicationLoopback sample](https://github.com/microsoft/Windows-classic-samples/tree/main/Samples/ApplicationLoopback) (MIT).

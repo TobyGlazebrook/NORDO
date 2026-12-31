@@ -22,6 +22,8 @@ const string usage = """
       --threads    CPU threads for recognition (default 2)
       --models     models folder (default ./models)
       --callsigns  callsign list for scoring and parakeet-biased (default ./callsigns.txt)
+      --briefing   printed BMS briefing.txt to take callsigns from, instead of callsigns.txt;
+                   add --callsigns as well to include people outside the package
       --bias       how hard parakeet-biased leans towards that list (default 1.5; 3 or more invents callsigns)
     """;
 
@@ -32,6 +34,13 @@ try
     {
         Console.WriteLine(usage);
         return 0;
+    }
+
+    if (options.Briefing is not null)
+    {
+        // Show which briefing this is, because forgetting to press Print leaves the last mission's file behind.
+        var briefing = Briefing.Load(options.Briefing);
+        Console.WriteLine($"Briefing for {briefing.Flight ?? "an unknown flight"}, printed {briefing.Printed}: {string.Join(", ", briefing.Callsigns)}");
     }
 
     using var stop = new CancellationTokenSource();
@@ -117,7 +126,7 @@ static async Task<int> RunFile(Options options, CancellationToken ct)
 {
     var audio = WavReader.ReadStereo48k(options.File!);
     var expected = options.Expect is null ? null : await File.ReadAllTextAsync(options.Expect, ct);
-    var callsigns = options.Expect is null ? [] : Score.LoadCallsigns(options.Callsigns);
+    var callsigns = options.Expect is null ? [] : options.LoadCallsigns();
 
     var (models, engines) = await Load(options, ct);
     using var captioner = new Captioner(engines, live: false);

@@ -69,6 +69,14 @@ dotnet run -c Release -- file recordings/NAME.wav --engine all --expect said.txt
 
 `parakeet-biased` is Parakeet nudged towards the names in `callsigns.txt`. Compare its callsign score with plain `parakeet`, and check "not said", which counts listed callsigns that appeared but weren't spoken. List only callsigns that are really in use, as every extra name is another chance to be wrong. `--bias` changes the strength from its default of 1.5. On the sample, 3 turned "tally" into "Talon" when Talon was listed, and 5 filled calls with invented names.
 
+To use the callsigns from your mission instead, press **Print** on the BMS briefing screen before you fly, then add `--briefing` with the path to `User\Briefings\briefing.txt` in your BMS folder:
+
+```powershell
+dotnet run -c Release -- file recordings/NAME.wav --engine all --expect said.txt --briefing "C:\path\to\briefing.txt"
+```
+
+It takes the package, tanker and AWACS callsigns, and shows the flight and print time so you can spot an old file. Keep a copy with each recording, as BMS overwrites it. The briefing replaces `callsigns.txt`; add `--callsigns FILE` as well for people outside the package. HTML briefings must be off in BMS.
+
 The spec's target is 90% of callsigns and digits. The score is strict: "for" doesn't count as "four".
 
 For a true delay figure, run `live` with one engine and BMS running. The delay includes about 0.4 seconds of waiting to be sure the person has finished.
@@ -88,4 +96,5 @@ For a true delay figure, run `live` with one engine and BMS running. The delay i
 | `Engines.cs` | Wraps the speech models behind one interface |
 | `Captioner.cs` | Runs recognition in the background and prints captions |
 | `Score.cs` | Scores callsigns and digits against what was really said |
+| `Briefing.cs` | Reads callsigns from a printed BMS briefing |
 | `Models.cs` | Downloads and unpacks models |

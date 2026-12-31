@@ -12,10 +12,23 @@ internal sealed record Options
     public string Engine { get; set; } = "parakeet";
     public string? Expect { get; set; }
     public string Models { get; set; } = "models";
-    public string Callsigns { get; set; } = "callsigns.txt";
+    public string? Callsigns { get; set; }
+    public string? Briefing { get; set; }
     public float Bias { get; set; } = 1.5f;
     public int Threads { get; set; } = 2;
     public bool Record { get; set; }
+
+    /// <summary>
+    /// The callsigns to score and lean towards. A briefing replaces the default list, because unused names cause mistakes.
+    /// An explicit --callsigns list is added to it, for people outside the package.
+    /// </summary>
+    public HashSet<string> LoadCallsigns()
+    {
+        HashSet<string> names = [];
+        if (Briefing is not null) names.UnionWith(Nordo.Spike.Briefing.Load(Briefing).Callsigns);
+        if (Briefing is null || Callsigns is not null) names.UnionWith(Score.LoadCallsigns(Callsigns ?? "callsigns.txt"));
+        return names;
+    }
 
     /// <returns>Null when the user asked for help or gave no command.</returns>
     public static Options? Parse(string[] args)
@@ -35,6 +48,7 @@ internal sealed record Options
                 case "--expect": options.Expect = Value(); break;
                 case "--models": options.Models = Value(); break;
                 case "--callsigns": options.Callsigns = Value(); break;
+                case "--briefing": options.Briefing = Value(); break;
                 case "--bias":
                     options.Bias = float.TryParse(Value(), System.Globalization.CultureInfo.InvariantCulture, out var bias)
                                    && float.IsFinite(bias) && bias > 0
