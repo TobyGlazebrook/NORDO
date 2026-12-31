@@ -1,4 +1,5 @@
-# One callsign word per line. Scoring counts these words and every digit.
+# One callsign word per line. Scoring counts these words and every digit,
+# and parakeet-biased leans towards them.
 # Replace with the callsigns your squadron uses.
 viper
 falcon

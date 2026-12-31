@@ -29,7 +29,7 @@ internal static partial class Score
         public override string ToString() => $"{Percent:F0}% ({Correct} of {Expected})";
     }
 
-    public sealed record Result(Tally Callsigns, Tally Digits, int Extra)
+    public sealed record Result(Tally Callsigns, Tally Digits, int ExtraCallsigns, int ExtraDigits)
     {
         public Tally All => new(Callsigns.Expected + Digits.Expected, Callsigns.Correct + Digits.Correct);
     }
@@ -62,7 +62,8 @@ internal static partial class Score
 
         var digits = new Tally(want.Count(IsDigit), matched.Count(IsDigit));
         var names = new Tally(want.Count - digits.Expected, matched.Count - digits.Correct);
-        return new Result(names, digits, got.Count - matched.Count);
+        var extraDigits = got.Count(IsDigit) - digits.Correct;
+        return new Result(names, digits, got.Count - matched.Count - extraDigits, extraDigits);
     }
 
     /// <summary>Reduces text to callsigns and single digits, so "two five", "25" and "twenty-five" all match.</summary>

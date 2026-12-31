@@ -15,13 +15,14 @@ const string usage = """
           Caption a recording. With --expect, score callsigns and digits.
 
     Options:
-      --engine     parakeet (default), whisper, zipformer, or all to compare them
+      --engine     parakeet (default), parakeet-biased, whisper, zipformer, or all to compare them
       --process    process to listen to; use the OpenFreq client's process name for OpenFreq
       --record     save the audio to recordings/ (get everyone's agreement first)
       --expect     text file of what was really said, in order
       --threads    CPU threads for recognition (default 2)
       --models     models folder (default ./models)
-      --callsigns  callsign list for scoring (default ./callsigns.txt)
+      --callsigns  callsign list for scoring and parakeet-biased (default ./callsigns.txt)
+      --bias       how hard parakeet-biased leans towards that list (default 1.5; 3 or more invents callsigns)
     """;
 
 try
@@ -132,7 +133,7 @@ static async Task<int> RunFile(Options options, CancellationToken ct)
         foreach (var s in captioner.Results)
         {
             var score = Score.Compare(expected, captioner.Transcript(s), callsigns);
-            Console.WriteLine($"  {s.Engine.Name,-10} {score.All}, {score.Extra} extra. Callsigns {score.Callsigns}, digits {score.Digits}");
+            Console.WriteLine($"  {s.Engine.Name,-15} {score.All}. Callsigns {score.Callsigns}, {score.ExtraCallsigns} not said. Digits {score.Digits}, {score.ExtraDigits} not said");
         }
     }
     return 0;
@@ -144,7 +145,7 @@ static async Task<(Models, List<IEngine>)> Load(Options options, CancellationTok
     var models = new Models(options.Models);
     await models.EnsureAsync(names, ct);
     Console.WriteLine($"Loading {string.Join(", ", names)}...");
-    var engines = names.Select(n => Engines.Create(n, models, options.Threads)).ToList();
+    var engines = names.Select(n => Engines.Create(n, models, options)).ToList();
     // The first run of a model is slow, so get it out of the way before timing anything.
     foreach (var engine in engines) engine.Transcribe(new float[16_000]);
     return (models, engines);
@@ -176,7 +177,7 @@ static void Summarise(Captioner captioner)
     Console.WriteLine("\nSpeed:");
     foreach (var s in captioner.Results)
     {
-        var line = $"  {s.Engine.Name,-10} median {Median(s.DecodeMs):F0} ms per call, {s.DecodeMs.Sum() / 1000 / s.AudioSeconds:F2}x real time";
+        var line = $"  {s.Engine.Name,-15} median {Median(s.DecodeMs):F0} ms per call, {s.DecodeMs.Sum() / 1000 / s.AudioSeconds:F2}x real time";
         if (s.DelayMs.Count > 0) line += $", median {Median(s.DelayMs):F0} ms from end of speech to caption";
         Console.WriteLine(line);
     }

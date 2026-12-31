@@ -61,11 +61,13 @@ Get everyone's agreement, then record a real session:
 dotnet run -c Release -- live --record
 ```
 
-Listen back and write down what was really said, in the order people started speaking, in a text file. Add your squadron's callsigns to `callsigns.txt`, then compare all three models:
+Listen back and write down what was really said, in the order people started speaking, in a text file. Add your squadron's callsigns to `callsigns.txt`, then compare all the engines:
 
 ```powershell
 dotnet run -c Release -- file recordings/NAME.wav --engine all --expect said.txt
 ```
+
+`parakeet-biased` is Parakeet nudged towards the names in `callsigns.txt`. Compare its callsign score with plain `parakeet`, and check "not said", which counts listed callsigns that appeared but weren't spoken. List only callsigns that are really in use, as every extra name is another chance to be wrong. `--bias` changes the strength from its default of 1.5. On the sample, 3 turned "tally" into "Talon" when Talon was listed, and 5 filled calls with invented names.
 
 The spec's target is 90% of callsigns and digits. The score is strict: "for" doesn't count as "four".
 
@@ -83,7 +85,7 @@ For a true delay figure, run `live` with one engine and BMS running. The delay i
 | --- | --- |
 | `ProcessLoopback.cs` | Captures one process's audio through Windows |
 | `RadioSplitter.cs` | Finds calls and decides which radio they came from |
-| `Engines.cs` | Wraps the three speech models behind one interface |
+| `Engines.cs` | Wraps the speech models behind one interface |
 | `Captioner.cs` | Runs recognition in the background and prints captions |
 | `Score.cs` | Scores callsigns and digits against what was really said |
 | `Models.cs` | Downloads and unpacks models |

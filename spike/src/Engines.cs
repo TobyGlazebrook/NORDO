@@ -14,13 +14,14 @@ internal interface IEngine : IDisposable
 
 internal static class Engines
 {
-    public static readonly string[] Names = ["parakeet", "whisper", "zipformer"];
+    public static readonly string[] Names = ["parakeet", "parakeet-biased", "whisper", "zipformer"];
 
-    public static IEngine Create(string name, Models models, int threads) => name switch
+    public static IEngine Create(string name, Models models, Options options) => name switch
     {
-        "parakeet" => new OfflineEngine(name, Parakeet(models.Folder("parakeet")), threads),
-        "whisper" => new OfflineEngine(name, Whisper(models.Folder("whisper")), threads),
-        "zipformer" => new StreamingEngine(models.Folder("zipformer"), threads),
+        "parakeet" => new OfflineEngine(name, Parakeet(models.Folder(name)), options.Threads),
+        "parakeet-biased" => Biased(name, models.Folder(name), options),
+        "whisper" => new OfflineEngine(name, Whisper(models.Folder(name)), options.Threads),
+        "zipformer" => new StreamingEngine(models.Folder(name), options.Threads),
         _ => throw new ArgumentException($"Unknown engine '{name}'. Choose from: {string.Join(", ", Names)}, all."),
     };
 
@@ -31,6 +32,29 @@ internal static class Engines
         model.Transducer.Decoder = Path.Combine(folder, "decoder.int8.onnx");
         model.Transducer.Joiner = Path.Combine(folder, "joiner.int8.onnx");
         return model;
+    }
+
+    /// <summary>Parakeet, nudged towards the callsign list. Too strong a nudge could invent callsigns nobody said.</summary>
+    private static OfflineEngine Biased(string name, string folder, Options options)
+    {
+        var callsigns = Score.LoadCallsigns(options.Callsigns);
+        if (callsigns.Count == 0)
+            throw new ArgumentException($"{name} needs at least one callsign in {options.Callsigns}.");
+
+        // sherpa-onnx splits the callsigns into the model's word pieces, and needs those pieces with a rank for each.
+        var vocabulary = Path.Combine(folder, "bpe.vocab");
+        File.WriteAllLines(vocabulary, File.ReadLines(Path.Combine(folder, "tokens.txt"))
+            .Select(line => line.Split(' '))
+            .Where(parts => parts.Length == 2 && !parts[0].StartsWith('<'))
+            .Select(parts => $"{parts[0]}\t-{parts[1]}"));
+        // Parakeet writes names with a capital, so the list must match.
+        var hotwords = Path.Combine(folder, "hotwords.txt");
+        File.WriteAllLines(hotwords, callsigns.Select(c => char.ToUpperInvariant(c[0]) + c[1..]));
+
+        var model = Parakeet(folder);
+        model.ModelingUnit = "bpe";
+        model.BpeVocab = vocabulary;
+        return new OfflineEngine(name, model, options.Threads, hotwords, options.Bias);
     }
 
     private static OfflineModelConfig Whisper(string folder)
@@ -48,12 +72,21 @@ internal static class Engines
     {
         private readonly OfflineRecognizer _recognizer;
 
-        public OfflineEngine(string name, OfflineModelConfig model, int threads)
+        public OfflineEngine(string name, OfflineModelConfig model, int threads, string? hotwords = null, float bias = 0)
         {
             Name = name;
             model.NumThreads = threads;
             model.Provider = "cpu";
-            _recognizer = new OfflineRecognizer(new OfflineRecognizerConfig { ModelConfig = model, DecodingMethod = "greedy_search" });
+            var config = new OfflineRecognizerConfig { ModelConfig = model, DecodingMethod = "greedy_search" };
+            if (hotwords is not null)
+            {
+                // Only beam search supports biasing.
+                config.DecodingMethod = "modified_beam_search";
+                config.MaxActivePaths = 4;
+                config.HotwordsFile = hotwords;
+                config.HotwordsScore = bias;
+            }
+            _recognizer = new OfflineRecognizer(config);
         }
 
         public string Name { get; }

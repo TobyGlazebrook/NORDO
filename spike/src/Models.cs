@@ -14,6 +14,7 @@ internal sealed class Models(string root)
     private static readonly Dictionary<string, string> Folders = new()
     {
         ["parakeet"] = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8",
+        ["parakeet-biased"] = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8",
         ["whisper"] = "sherpa-onnx-whisper-small.en",
         ["zipformer"] = "sherpa-onnx-streaming-zipformer-en-2023-06-26",
     };

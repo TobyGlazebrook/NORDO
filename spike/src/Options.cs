@@ -13,6 +13,7 @@ internal sealed record Options
     public string? Expect { get; set; }
     public string Models { get; set; } = "models";
     public string Callsigns { get; set; } = "callsigns.txt";
+    public float Bias { get; set; } = 1.5f;
     public int Threads { get; set; } = 2;
     public bool Record { get; set; }
 
@@ -34,6 +35,11 @@ internal sealed record Options
                 case "--expect": options.Expect = Value(); break;
                 case "--models": options.Models = Value(); break;
                 case "--callsigns": options.Callsigns = Value(); break;
+                case "--bias":
+                    options.Bias = float.TryParse(Value(), System.Globalization.CultureInfo.InvariantCulture, out var bias)
+                                   && float.IsFinite(bias) && bias > 0
+                        ? bias : throw new ArgumentException("--bias needs a number above 0.");
+                    break;
                 case "--threads":
                     options.Threads = int.TryParse(Value(), out var n) && n > 0
                         ? n : throw new ArgumentException("--threads needs a whole number above 0.");
