@@ -86,9 +86,16 @@ static async Task<int> RunLive(Options options, CancellationToken ct)
                 splitter.Accept(samples);
             }
         });
+        // Stop at once if a background task fails, rather than listening on with no captions.
+        using var running = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        _ = Task.WhenAny(processing, captioner.Completion).ContinueWith(_ =>
+        {
+            try { running.Cancel(); }
+            catch (ObjectDisposedException) { } // Already stopped normally.
+        }, TaskScheduler.Default);
         try
         {
-            loopback.Run(samples => blocks.Writer.TryWrite(samples), ct);
+            loopback.Run(samples => blocks.Writer.TryWrite(samples), running.Token);
         }
         finally
         {
@@ -124,8 +131,8 @@ static async Task<int> RunFile(Options options, CancellationToken ct)
         Console.WriteLine("\nCallsigns and digits:");
         foreach (var s in captioner.Results)
         {
-            var score = Score.Compare(expected, string.Join(' ', s.Text), callsigns);
-            Console.WriteLine($"  {s.Engine.Name,-10} {score.Percent:F0}% correct ({score.Correct} of {score.Expected}), {score.Extra} extra");
+            var score = Score.Compare(expected, captioner.Transcript(s), callsigns);
+            Console.WriteLine($"  {s.Engine.Name,-10} {score.All}, {score.Extra} extra. Callsigns {score.Callsigns}, digits {score.Digits}");
         }
     }
     return 0;

@@ -28,6 +28,13 @@ internal sealed class Captioner : IDisposable
 
     public void Add(Call call) => _queue.Writer.TryWrite((call, Stopwatch.GetTimestamp()));
 
+    /// <summary>Ends early only if recognition fails.</summary>
+    public Task Completion => _worker;
+
+    /// <summary>What an engine heard, in the order people started speaking. Overlapping calls can finish in another order.</summary>
+    public string Transcript(Stats stats) =>
+        string.Join(' ', Calls.Zip(stats.Text).OrderBy(x => x.First.Start).Select(x => x.Second));
+
     public Task FinishAsync()
     {
         _queue.Writer.TryComplete();

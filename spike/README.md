@@ -22,7 +22,7 @@ Run every command below from this `spike` folder. Check it without BMS first, us
 dotnet run -c Release -- file samples/calls.wav --expect samples/calls.txt
 ```
 
-You should see nine calls marked UHF, VHF or CENTRE, and a score of about 85%. The sample is synthetic speech, so treat that score as a check that things work, not as a measure of accuracy.
+You should see nine calls marked UHF, VHF or CENTRE, and a score of about 89%. The sample is synthetic speech, so treat that score as a check that things work, not as a measure of accuracy.
 
 ## Prepare IVC
 
@@ -61,7 +61,7 @@ Get everyone's agreement, then record a real session:
 dotnet run -c Release -- live --record
 ```
 
-Listen back and write down what was really said, in order, in a text file. Add your squadron's callsigns to `callsigns.txt`, then compare all three models:
+Listen back and write down what was really said, in the order people started speaking, in a text file. Add your squadron's callsigns to `callsigns.txt`, then compare all three models:
 
 ```powershell
 dotnet run -c Release -- file recordings/NAME.wav --engine all --expect said.txt

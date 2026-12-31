@@ -23,9 +23,15 @@ internal static partial class Score
         ["sixty"] = 60, ["seventy"] = 70, ["eighty"] = 80, ["ninety"] = 90,
     };
 
-    public sealed record Result(int Expected, int Correct, int Extra)
+    public sealed record Tally(int Expected, int Correct)
     {
         public double Percent => Expected == 0 ? 0 : 100.0 * Correct / Expected;
+        public override string ToString() => $"{Percent:F0}% ({Correct} of {Expected})";
+    }
+
+    public sealed record Result(Tally Callsigns, Tally Digits, int Extra)
+    {
+        public Tally All => new(Callsigns.Expected + Digits.Expected, Callsigns.Correct + Digits.Correct);
     }
 
     public static HashSet<string> LoadCallsigns(string path) =>
@@ -45,8 +51,18 @@ internal static partial class Score
                     ? table[i - 1, j - 1] + 1
                     : Math.Max(table[i - 1, j], table[i, j - 1]);
 
-        var correct = table[want.Count, got.Count];
-        return new Result(want.Count, correct, got.Count - correct);
+        // Walk back through the table to see which words were right.
+        var matched = new List<string>();
+        for (int i = want.Count, j = got.Count; i > 0 && j > 0;)
+        {
+            if (want[i - 1] == got[j - 1]) { matched.Add(want[i - 1]); i--; j--; }
+            else if (table[i - 1, j] >= table[i, j - 1]) i--;
+            else j--;
+        }
+
+        var digits = new Tally(want.Count(IsDigit), matched.Count(IsDigit));
+        var names = new Tally(want.Count - digits.Expected, matched.Count - digits.Correct);
+        return new Result(names, digits, got.Count - matched.Count);
     }
 
     /// <summary>Reduces text to callsigns and single digits, so "two five", "25" and "twenty-five" all match.</summary>
@@ -71,6 +87,13 @@ internal static partial class Score
             }
             else if (Units.TryGetValue(word, out var value))
                 AddDigits(result, value.ToString());
+            else if (word == "thousand" && result.Count > 0 && i + 2 < words.Count && words[i + 2] == "hundred"
+                     && Units.TryGetValue(words[i + 1], out var hundreds) && hundreds is > 0 and < 10)
+            {
+                // "Twenty one thousand five hundred" is 21500, not 21000 then 500.
+                AddDigits(result, $"{hundreds}00");
+                i += 2;
+            }
             else if (word is "hundred" or "thousand" && result.Count > 0)
                 AddDigits(result, word == "hundred" ? "00" : "000");
             else if (callsigns.Contains(word))
@@ -78,6 +101,8 @@ internal static partial class Score
         }
         return result;
     }
+
+    private static bool IsDigit(string word) => char.IsDigit(word[0]);
 
     private static void AddDigits(List<string> result, string digits) => result.AddRange(digits.Select(d => d.ToString()));
 

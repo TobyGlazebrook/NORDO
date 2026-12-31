@@ -54,8 +54,11 @@ internal sealed class Downsampler
 /// <summary>Writes 48 kHz stereo 16-bit WAV files.</summary>
 internal sealed class WavWriter : IDisposable
 {
+    private const int BytesPerSecond = 48_000 * 4;
+
     private readonly FileStream _file;
     private long _bytes;
+    private long _savedBytes;
 
     public WavWriter(string path)
     {
@@ -67,6 +70,14 @@ internal sealed class WavWriter : IDisposable
     {
         _file.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(samples.AsSpan()));
         _bytes += samples.Length * 2;
+
+        // Update the header every second, so closing the window doesn't lose the recording.
+        if (_bytes - _savedBytes < BytesPerSecond) return;
+        _file.Position = 0;
+        WriteHeader();
+        _file.Position = _file.Length;
+        _file.Flush();
+        _savedBytes = _bytes;
     }
 
     public void Dispose()

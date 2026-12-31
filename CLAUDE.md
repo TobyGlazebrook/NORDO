@@ -16,5 +16,5 @@ Run these from `spike/`:
 ## What the spike has shown so far
 
 - Windows audio capture (`spike/src/ProcessLoopback.cs`) has only been compiled, never run. Treat it as unproven until a live test passes.
-- Recognition and radio splitting were tested on synthetic audio only. Parakeet and Whisper small both scored 85% on callsigns and digits; Parakeet was about five times faster.
+- Recognition and radio splitting were tested on synthetic audio only. Parakeet and Whisper small both scored 89%: 37 of 38 digits, but only 5 of 9 callsigns; Parakeet was about five times faster.
 - sherpa-onnx 2.0.4 needs a separate step to turn text into phonemes for Piper voices. Consider Windows voices first for spoken replies.
