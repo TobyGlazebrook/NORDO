@@ -34,10 +34,10 @@ internal static class WindowsKeys
     public static string Name(KeyPress key)
     {
         var modifiers = string.Concat(Modifiers.Where(m => key.Modifiers.HasFlag(m.Modifier)).Select(m => $"{m.Modifier} + "));
-        if (!OperatingSystem.IsWindows()) return $"{modifiers}key {key.Code}";
+        if (!OperatingSystem.IsWindows()) return $"{modifiers}key 0x{key.Code:X2}";
         var name = new char[64];
         var length = GetKeyNameText((key.Code & 0x7F) << 16 | ((key.Code & 0x80) != 0 ? 1 << 24 : 0), name, name.Length);
-        return modifiers + (length > 0 ? new string(name, 0, length) : $"key {key.Code}");
+        return modifiers + (length > 0 ? new string(name, 0, length) : $"key 0x{key.Code:X2}");
     }
 
     public static bool BmsInFront()
