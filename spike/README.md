@@ -24,6 +24,14 @@ dotnet run -c Release -- file samples/calls.wav --expect samples/calls.txt
 
 You should see nine calls marked UHF, VHF or CENTRE, and a score of about 89%. The sample is synthetic speech, so treat that score as a check that things work, not as a measure of accuracy.
 
+To check live capture without IVC, open `samples/calls.wav` in VLC and pause it. Run this, wait for "Listening", then press play:
+
+```powershell
+dotnet run -c Release -- live --process vlc
+```
+
+You should see the same nine calls. Play music in another app too: it should not be captioned.
+
 ## Prepare IVC
 
 Close IVC, back up `IVC Client.ini` in the `Bin\x86\IVC` folder of your BMS install, then set:
