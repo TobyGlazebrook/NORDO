@@ -261,7 +261,9 @@ public class WindowsTests(ITestOutputHelper output)
         var go = Path.Combine(folder, "go");
         var sound = Path.Combine(AppContext.BaseDirectory, "calls.wav");
         var child = Path.Combine(folder, "child.ps1");
-        File.WriteAllText(child, $"while (!(Test-Path '{go}')) {{ Start-Sleep -Milliseconds 100 }}; (New-Object Media.SoundPlayer '{sound}').PlaySync()");
+        var loaded = Path.Combine(folder, "loaded");
+        File.WriteAllText(child, $"$player = New-Object Media.SoundPlayer '{sound}'; $player.Load(); Set-Content '{loaded}' ''; while (!(Test-Path '{go}')) {{ Start-Sleep -Milliseconds 100 }}; $player.PlaySync()");
+        var clock = Stopwatch.StartNew();
         using var parent = Process.Start(new ProcessStartInfo(program, $"-NoProfile -ExecutionPolicy Bypass -Command \"& '{program}' -NoProfile -ExecutionPolicy Bypass -File '{child}'\"") { CreateNoWindow = true })!;
         try
         {
@@ -275,9 +277,14 @@ public class WindowsTests(ITestOutputHelper output)
             await Until(() => status is { State: SessionState.Listening });
             Assert.Null(status!.Warning);
             Assert.Equal(parent.Id, CaptionSession.FindProcess(name));
+            // Windows can take many seconds to start a new program, which isn't what this tests.
+            await Until(() => File.Exists(loaded), seconds: 60);
+            output.WriteLine($"Player ready after {clock.ElapsedMilliseconds} ms");
+            clock.Restart();
             File.WriteAllText(go, "");
             try { await Until(() => captions.Count(c => c.State == CaptionState.Final) >= 2); }
             finally { foreach (var caption in captions) output.WriteLine($"{caption.Id} {caption.Radio} {caption.State} {caption.Text}"); }
+            output.WriteLine($"Two calls captioned {clock.ElapsedMilliseconds} ms after the sound was started");
             check(captions);
 
             // It closes, and captions wait for it to come back.
@@ -344,9 +351,9 @@ public class WindowsTests(ITestOutputHelper output)
 
     private static string Program => Path.Combine(AppContext.BaseDirectory, "NordoBMS.exe");
 
-    private static async Task Until(Func<bool> ready)
+    private static async Task Until(Func<bool> ready, int seconds = 20)
     {
-        for (var i = 0; i < 800 && !ready(); i++) await Task.Delay(25);
+        for (var i = 0; i < seconds * 40 && !ready(); i++) await Task.Delay(25);
         Assert.True(ready());
     }
 
