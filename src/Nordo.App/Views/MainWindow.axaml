@@ -46,7 +46,7 @@
 
             <TextBlock Classes="heading" Text="This is a trial" />
             <TextBlock Text="Captions can be wrong, including bearings, altitudes and callsigns, and some calls may be missed. NordoBMS can't tell you which words it isn't sure of. Don't rely on it alone for anything that matters to the flight." />
-            <TextBlock Text="Nothing you hear or say is saved or sent anywhere. Audio is captioned on this PC and then discarded." />
+            <TextBlock Text="Nothing you hear or say is sent anywhere. Audio is captioned on this PC and then discarded, unless you record a test from the Help tab." />
           </StackPanel>
         </ScrollViewer>
       </TabItem>
@@ -109,6 +109,17 @@
               <Button Content="Open the problem reports page" Click="OnOpenReports" />
             </WrapPanel>
             <TextBlock x:Name="DiagnosticsResult" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock Classes="heading" Text="Record a test flight" />
+            <TextBlock Text="This saves the radio sound, the captions and their timings to your PC, so captions can be measured and improved. It sends nothing. Turn captions on as well, because nothing is heard without them." />
+            <TextBlock Text="A recording holds people's voices. Ask everyone on the radio first, and only share it with people they've agreed to." />
+            <StackPanel DataContext="{Binding Recorder}" x:DataType="vm:RecorderViewModel" Spacing="10">
+              <CheckBox IsChecked="{Binding EveryoneAgreed}" IsEnabled="{Binding !IsRecording}" Content="Everyone on the radio has agreed to be recorded" />
+              <WrapPanel ItemSpacing="10" LineSpacing="10">
+                <Button Content="{Binding ToggleText}" Command="{Binding ToggleCommand}" />
+                <Button Content="Open the folder" Click="OnOpenRecording" IsVisible="{Binding Folder, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              </WrapPanel>
+              <TextBlock Text="{Binding Message}" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
             <TextBlock Classes="note" Text="{Binding VersionText}" />
             <TextBlock Classes="note" Text="Free software under the MPL 2.0. Speech recognition uses NVIDIA's Parakeet TDT 0.6B v2 model (CC BY 4.0). See THIRD-PARTY-NOTICES.md in the install folder." />
           </StackPanel>

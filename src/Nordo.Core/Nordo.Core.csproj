@@ -3,6 +3,7 @@
   <ItemGroup>
     <PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.4" />
     <InternalsVisibleTo Include="Nordo.Tests" />
+    <InternalsVisibleTo Include="Nordo.Replay" />
   </ItemGroup>
 
 </Project>

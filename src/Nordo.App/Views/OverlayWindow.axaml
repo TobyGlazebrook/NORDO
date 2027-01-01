@@ -19,6 +19,9 @@
       <Border IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}" CornerRadius="6" Background="#DD10202E" Padding="12,6" Margin="0,2">
         <TextBlock Text="{Binding Notice}" Foreground="White" FontSize="{Binding Settings.FontSize}" />
       </Border>
+      <Border IsVisible="{Binding IsRecording}" HorizontalAlignment="Left" CornerRadius="6" Background="#DD10202E" Padding="10,3" Margin="0,2">
+        <TextBlock Text="● Recording" Foreground="#FF9B8F" FontWeight="SemiBold" FontSize="15" />
+      </Border>
       <ItemsControl ItemsSource="{Binding Lines}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:CaptionLine">

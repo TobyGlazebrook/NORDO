@@ -20,7 +20,7 @@ With the ordinary OpenFreq, set **Radio 1 Pan** fully left and **Radio 2 Pan** f
 
 ## Privacy
 
-Everything happens on your PC. NordoBMS doesn't save or send what it hears. It goes online only to download the speech model and check for updates.
+Everything happens on your PC. NordoBMS never sends what it hears, and doesn't save it unless you record a test flight. It goes online only to download the speech model and check for updates.
 
 ## Uninstall
 

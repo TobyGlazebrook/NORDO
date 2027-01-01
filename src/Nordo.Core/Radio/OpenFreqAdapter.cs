@@ -79,6 +79,9 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender
     /// <summary>About once a second, on a background thread.</summary>
     public event Action<IReadOnlyList<CockpitRadio>>? RadiosChanged;
 
+    /// <summary>Who is talking and their sound, as 48 kHz stereo. Raised on the receiving thread.</summary>
+    public event Action<string, short[]>? VoiceHeard;
+
     public void Run(Action<RadioEvent> onEvent, CancellationToken ct)
     {
         using var quiet = new Timer(_ => EndQuietVoices(), null, 100, 100);
@@ -208,7 +211,7 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender
             if (Text(header.RootElement, "name") is { Length: > 0 } name) voice.Speaker = new Speaker(peer, name);
             voice.LastHeard = Environment.TickCount64;
             voice.Talking = true;
-            voice.Tracker.Accept(Stereo(mono));
+            Accept(voice, Stereo(mono));
         }
     }
 
@@ -223,7 +226,7 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender
                 if (voice.Talking && quietFor >= SilentAfter)
                 {
                     voice.Talking = false;
-                    voice.Tracker.Accept(new short[Rate * 2]);
+                    Accept(voice, new short[Rate * 2]);
                 }
                 else if (quietFor >= ForgetAfter)
                 {
@@ -232,6 +235,12 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender
                 }
             }
         }
+    }
+
+    private void Accept(Voice voice, short[] stereo)
+    {
+        VoiceHeard?.Invoke($"{voice.Speaker?.Name ?? "Unknown"} on {voice.Radio}", stereo);
+        voice.Tracker.Accept(stereo);
     }
 
     private static short[] Stereo(ReadOnlySpan<short> mono)

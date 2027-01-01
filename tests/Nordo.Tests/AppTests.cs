@@ -282,6 +282,38 @@ public sealed class AppTests : IDisposable
         Assert.Equal("Seen", replies.Layers[0].Name);
     }, TestContext.Current.CancellationToken);
 
+    [Fact]
+    public Task Recording_needs_consent_each_time_and_is_always_shown() => Session.Dispatch(async () =>
+    {
+        var app = Create();
+        app.Update(s => s with { SetupComplete = true });
+        var main = new MainViewModel(app);
+        var recorder = new RecorderViewModel(app, _folder);
+        Assert.False(recorder.ToggleCommand.CanExecute(null));
+        recorder.EveryoneAgreed = true;
+        recorder.ToggleCommand.Execute(null);
+        await Until(() => app.Overlay.IsRecording);
+        Assert.True(recorder.IsRecording);
+
+        app.Overlay.ShowSamples();
+        var overlay = new OverlayWindow(app);
+        overlay.Show();
+        Picture(overlay, "15-recording-overlay");
+        overlay.Close();
+        var window = new MainWindow(app) { DataContext = main, Height = 1100 };
+        window.Show();
+        Assert.IsType<TabControl>(((Panel)window.Content!).Children[1]).SelectedIndex = 3;
+        Picture(window, "16-recording-help");
+        window.Close();
+
+        await app.QuitAsync();
+        await Until(() => !app.Overlay.IsRecording);
+        Assert.False(recorder.EveryoneAgreed);
+        Assert.False(recorder.ToggleCommand.CanExecute(null));
+        Assert.True(File.Exists(Path.Combine(recorder.Folder!, "words.txt")));
+        return true;
+    }, TestContext.Current.CancellationToken);
+
     /// <summary>With IVC and no captions: from typing a reply to BMS's key and the cable.</summary>
     [Fact]
     public Task Replies_go_through_IVC() => Session.Dispatch(async () =>

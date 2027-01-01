@@ -6,7 +6,9 @@ using System.Collections.Concurrent;
 using Nordo.Core.Audio;
 using Nordo.Core.Captions;
 using Nordo.Core.Radio;
+using Nordo.Core.Recording;
 using Nordo.Core.Speech;
+using Nordo.Replay;
 using Xunit;
 
 namespace Nordo.Tests;
@@ -91,6 +93,11 @@ public class OpenFreqAdapterTests
         await using var openFreq = new FakeOpenFreq();
         using var adapter = await ConnectAsync(openFreq, models.Vad);
         var captions = new ConcurrentQueue<Caption>();
+        var folder = Directory.CreateTempSubdirectory("nordo-").FullName;
+        using var recorder = new TestRecorder();
+        recorder.SetSession(new RecordedSession(StereoLayout.Mixed, ["viper", "cowboy", "hawkeye"], "Viper1", []));
+        recorder.Start(folder);
+        adapter.VoiceHeard += recorder.AddAudio;
         using (var pipeline = new CaptionPipeline(new ParakeetRecognizer(models.Parakeet, ["viper", "cowboy", "hawkeye"], 2),
                    new WordMarker("Viper1", []), true, captions.Enqueue, _ => { }))
         {
@@ -114,6 +121,13 @@ public class OpenFreqAdapterTests
         Assert.Equal(["Cowboy 1", "Viper 2"], finals.Select(c => c.Speaker!.Name).Distinct().Order());
         Assert.All(finals.Where(c => c.Text.Contains("tally", StringComparison.OrdinalIgnoreCase)), c => Assert.Equal("Cowboy 1", c.Speaker!.Name));
         Assert.Contains(finals, c => c.Text.Contains("tally", StringComparison.OrdinalIgnoreCase));
+
+        // Each speaker is recorded separately too, so the recording gives the same captions.
+        await recorder.StopAsync();
+        var again = new Recording(recorder.Folder!).Replay(models.Vad, session => new ParakeetRecognizer(models.Parakeet, session.Callsigns, 2));
+        Assert.Equal(finals.Select(c => c.Text).Order(), again.Select(l => l.Text).Order());
+        Assert.All(again, l => Assert.Equal("UHF", l.Radio));
+        Directory.Delete(folder, true);
     }
 
     private static async Task<OpenFreqAdapter> ConnectAsync(FakeOpenFreq openFreq, string vad = "unused")

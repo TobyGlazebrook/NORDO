@@ -33,7 +33,11 @@ public sealed class ReplyService : IDisposable
         _menu = new ReplyMenu(() => app.Settings.Replies.Phrases, Value);
         _menu.Changed += view => app.Overlay.Menu = view;
         _menu.Chosen += request => Send(request.Radio, request.Text, request.Urgent, request.Picked);
-        _queue = new ReplyQueue(text => _speech.Get(text), () => _sender, update => Dispatcher.UIThread.Post(() => app.Overlay.Show(update)));
+        _queue = new ReplyQueue(text => _speech.Get(text), () => _sender, update =>
+        {
+            app.Recorder.Add(update);
+            Dispatcher.UIThread.Post(() => app.Overlay.Show(update));
+        });
         _watcher = new ButtonWatcher(buttons, app.Log.Write);
         _watcher.Pressed += id => Dispatcher.UIThread.Post(() => Press(id));
         Apply();

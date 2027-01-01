@@ -12,6 +12,7 @@
     <PackageReference Include="Avalonia.Headless" Version="12.2.2" />
     <ProjectReference Include="../../src/Nordo.Core/Nordo.Core.csproj" />
     <ProjectReference Include="../../src/Nordo.App/Nordo.App.csproj" />
+    <ProjectReference Include="../../tools/Nordo.Replay/Nordo.Replay.csproj" />
   </ItemGroup>
 
   <ItemGroup>

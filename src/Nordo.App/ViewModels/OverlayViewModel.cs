@@ -83,6 +83,10 @@ public sealed partial class OverlayViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsMoving { get; set; }
 
+    /// <summary>Shown the whole time, so nobody forgets that a test is being recorded.</summary>
+    [ObservableProperty]
+    public partial bool IsRecording { get; set; }
+
     /// <summary>A short message from the app itself, not a radio call.</summary>
     [ObservableProperty]
     public partial string? Notice { get; private set; }

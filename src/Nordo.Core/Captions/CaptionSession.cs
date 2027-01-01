@@ -7,6 +7,7 @@ using System.Diagnostics;
 using Nordo.Core.Audio;
 using Nordo.Core.Bms;
 using Nordo.Core.Radio;
+using Nordo.Core.Recording;
 using Nordo.Core.Setup;
 using Nordo.Core.Speech;
 
@@ -22,9 +23,10 @@ public sealed record SessionStatus(SessionState State, string Message, string? W
 /// Keeps captions running: waits for the voice client to start, listens to it, and waits again when it closes.
 /// </summary>
 /// <param name="captions">False to connect only for spoken replies, which needs no speech model.</param>
+/// <param name="recorder">Given everything, and saves it only while the pilot is recording a test.</param>
 /// <param name="throughBms">Makes something that can send replies through any voice client. It's given a way to tell whether someone is talking.</param>
 public sealed class CaptionSession(Settings settings, ModelStore models, Log log, bool captions = true,
-    Func<Func<RadioName, bool>, IReplySender>? throughBms = null, BmsMemory? memory = null)
+    Func<Func<RadioName, bool>, IReplySender>? throughBms = null, BmsMemory? memory = null, TestRecorder? recorder = null)
 {
     public const string StoppedMessage = "Turn them on before you fly. NordoBMS then waits for your voice client and starts by itself.";
     private static readonly TimeSpan RadiosEvery = TimeSpan.FromSeconds(1);
@@ -86,23 +88,35 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         var briefingTime = BriefingTime(); // Before reading it, so a change during the read is noticed.
         var briefing = BriefingStatus.Check(settings.BmsFolder, settings.UseBriefing, null, DateTime.Now).Briefing;
 
-        var (adapter, layoutProblem) = CreateAdapter(processId, ct);
+        var (adapter, layout, layoutProblem) = CreateAdapter(processId, ct);
         using var closing = adapter;
-        using var pipeline = CreatePipeline(briefing);
+        using var pipeline = CreatePipeline(briefing, layout);
         _ = pipeline.Completion.ContinueWith(_ => Cancel(stop), TaskScheduler.Default);
         _ = Task.Run(() => WatchAsync(processId, briefingTime, stop), CancellationToken.None);
 
         Report(SessionState.Listening, $"Listening to {settings.ProcessName}.", layoutProblem);
         var last = layoutProblem;
+        var recorded = new Dictionary<RadioName, CockpitRadio>();
         void Check(IReadOnlyList<CockpitRadio> radios)
         {
+            if (recorder is not { IsRecording: true }) recorded.Clear();
+            else foreach (var radio in radios)
+            {
+                if (recorded.GetValueOrDefault(radio.Radio) == radio) continue;
+                recorded[radio.Radio] = radio;
+                recorder.Add(radio);
+            }
             var problem = CockpitRadio.Problem(radios) ?? layoutProblem;
             if (problem == last) return;
             last = problem;
             Report(SessionState.Listening, $"Listening to {settings.ProcessName}.", problem);
         }
         // The modified OpenFreq says which radios are on. For anything else, ask BMS.
-        if (adapter is OpenFreqAdapter openFreq) openFreq.RadiosChanged += Check;
+        if (adapter is OpenFreqAdapter openFreq)
+        {
+            openFreq.RadiosChanged += Check;
+            if (recorder is not null) openFreq.VoiceHeard += recorder.AddAudio;
+        }
         else _ = Task.Run(() => WatchRadiosAsync(Check, stop), CancellationToken.None);
         log.Write($"Listening to {settings.ProcessName}. Adapter: {adapter.GetType().Name}. Radio labels: {adapter.Capabilities.HasFlag(RadioCapabilities.RadioLabels)}. Briefing: {briefing is not null}.");
 
@@ -114,6 +128,7 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
             {
                 if (radioEvent is CallStarted started) talking[started.CallId] = started.Radio;
                 else if (radioEvent is CallEnded or CallCancelled) talking.TryRemove(radioEvent.CallId, out _);
+                recorder?.Add(radioEvent);
                 pipeline.Accept(radioEvent);
             }, stop.Token);
         }
@@ -171,13 +186,14 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
     }
 
     /// <summary>Prefers OpenFreq's companion link, because it knows who is talking.</summary>
-    private (IRadioAdapter Adapter, string? Problem) CreateAdapter(int processId, CancellationToken ct)
+    private (IRadioAdapter Adapter, StereoLayout Layout, string? Problem) CreateAdapter(int processId, CancellationToken ct)
     {
-        if (ConnectCompanion(processId, models.Vad, ct) is { } companion) return (companion, null);
+        if (ConnectCompanion(processId, models.Vad, ct) is { } companion) return (companion, StereoLayout.Mixed, null);
 
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Listening to a voice client needs Windows.");
         var (layout, problem) = Layout(processId);
-        return (new GenericAdapter(new ProcessLoopback(processId), models.Vad, layout), problem);
+        IAudioSource source = new ProcessLoopback(processId);
+        return (new GenericAdapter(recorder is null ? source : new RecordedSource(source, recorder), models.Vad, layout), layout, problem);
     }
 
     private (StereoLayout Layout, string? Problem) Layout(int processId)
@@ -229,13 +245,23 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
             : (saved, "IVC is playing every radio in both ears, so captions can't show which radio a call came from. Run setup again to fix this.");
     }
 
-    private CaptionPipeline CreatePipeline(Briefing? briefing)
+    private CaptionPipeline CreatePipeline(Briefing? briefing, StereoLayout layout)
     {
-        var callsigns = settings.Callsigns.Concat(briefing?.Callsigns ?? []);
-        var own = settings.OwnCallsign.Length > 0 ? settings.OwnCallsign : briefing?.Flight;
-        var recognizer = new ParakeetRecognizer(models.Parakeet, callsigns, settings.Threads);
-        return new CaptionPipeline(recognizer, new WordMarker(own, settings.UrgentWords), settings.ShowPartial,
-            caption => CaptionChanged?.Invoke(caption), id => CaptionRemoved?.Invoke(id));
+        var words = new RecordedSession(layout, [.. settings.Callsigns, .. briefing?.Callsigns ?? []],
+            settings.OwnCallsign.Length > 0 ? settings.OwnCallsign : briefing?.Flight, settings.UrgentWords);
+        recorder?.SetSession(words);
+        var recognizer = new ParakeetRecognizer(models.Parakeet, words.Callsigns, settings.Threads);
+        return new CaptionPipeline(recognizer, new WordMarker(words.OwnCallsign, words.UrgentWords), settings.ShowPartial,
+            caption =>
+            {
+                recorder?.Add(caption);
+                CaptionChanged?.Invoke(caption);
+            },
+            id =>
+            {
+                recorder?.AddRemoved(id);
+                CaptionRemoved?.Invoke(id);
+            });
     }
 
     /// <summary>Ends this round when the client closes or a new briefing is printed, so the next one picks up the change.</summary>

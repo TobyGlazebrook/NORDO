@@ -9,6 +9,7 @@ Captions game radio voice for deaf and hard-of-hearing players, and speaks their
 - New source files need the MPL-2.0 notice at the top. Record new dependencies in `THIRD-PARTY-NOTICES.md`.
 
 - Spoken replies: `src/Nordo.Core/Replies` holds the phrases, menu (a state machine), queue and button watcher; `src/Nordo.App/ReplyService.cs` joins them up; `Platform/WindowsVoice.cs` and `WindowsButtons.cs` are the Windows parts. They send through `OpenFreqAdapter`, or through `PushToTalkSender`, which holds BMS's transmit key and plays into a virtual audio cable. `CableService` joins that up, and `Platform/KeyGuard.cs` is the second process that releases the key after a crash, or when Windows refuses to let NordoBMS release it. `CaptionPage.cs` serves the overlay as a local web page for VR.
+- `src/Nordo.Core/Recording/TestRecorder.cs` saves a test flight when the pilot asks: sound, captions and timings. `tools/Nordo.Replay` scores a recording and captions it again with the current code. Recordings hold real voices, so never commit one.
 - `src/Nordo.Core/Bms/BmsMemory.cs` reads BMS's shared memory and never writes to it. `tests/Nordo.Tests/FakeBms.cs` pretends to be BMS.
 - `integrations/openfreq` holds a patch for OpenFreq's client (named pipe, per-speaker audio, replies), a build script, and how the link works. `OpenFreqAdapter` is this side of it. Never contact OpenFreq's maintainers or open a pull request there unless asked.
 
@@ -18,6 +19,7 @@ The app, from the repo root:
 
 - Tests: `dotnet test tests/Nordo.Tests`. Set `NORDO_MODELS` to a folder to include the real speech model (it downloads 480 MB there the first time), and `NORDO_SCREENSHOTS` to save a picture of each screen.
 - Run it, on Windows: `dotnet run --project src/Nordo.App`. Set `NORDO_DATA` to a folder to keep test settings apart from real ones.
+- Score a recorded flight, after correcting its `words.txt`: `dotnet run -c Release --project tools/Nordo.Replay -- RECORDING_FOLDER [MODELS_FOLDER]`
 - `.github/workflows/app.yml` tests on Windows, builds the installer, then installs, uses and uninstalls it. A tag such as `v0.1.0` also leaves a draft release.
 
 - `.github/workflows/openfreq.yml` applies the patch to OpenFreq on Windows, builds it and runs its tests.
@@ -44,6 +46,7 @@ The spike, from `spike/`:
 - sherpa-onnx 2.0.4 needs a separate step to turn text into phonemes for Piper voices. Consider Windows voices first for spoken replies.
 - Captions while someone is still talking: re-transcribing the call so far gives first words about 0.95 seconds after speech starts. Every 0.5 seconds kept two threads busy 68% of the time in a container. Every second changed fewer words already on screen (55 rather than 91 on one clip), so the app does that and shows unfinished words differently.
 - Parakeet's confidence scores don't pick out its mistakes: below 0.5 they caught 28 of 93 wrong words but also marked 83 of 433 right ones. So the app doesn't mark uncertain words.
+- OpenFreq's radio effects cost little on strong signals and a lot on weak ones: 94% of callsigns and digits without them, then 91%, 87%, 51% and 0% at 50, 30, 20 and 10 dB. Synthetic voices, through its real receiver code. `docs/spec.md` has the table.
 - Matching speakers by voice isn't reliable on radio audio: on synthetic voices with radio-style filtering, the best of four models gave the right colour 82-96% of the time and coloured only 22-41% of calls. So IVC captions don't show who is talking.
 - Peak memory was about 890 MB, measured on Linux.
 - Parakeet writes "180, 25" as "18025", losing the gap between bearing and range. `NumberSpacing` puts a comma after the third digit when that's where the speaker paused longest. It separated all four examples found, but only on synthetic speech, and left "09542" joined in a test with overlapping calls.

@@ -192,6 +192,16 @@ record SpeakerGuess(string Id, string? Name, float Confidence);
 - BMS allows one radio client at a time, so this app can’t connect as a second one. The adapter uses a small local link inside OpenFreq that streams audio out and accepts replies. It's written, as [a patch and a build script](../integrations/openfreq/README.md), and hasn't been offered to OpenFreq yet.
 - In a test with OpenFreq's real server and network code, two callers talking over each other on one radio were captioned separately with the right names, and the other pilot heard a reply. It hasn't been tested in BMS.
 - The server refuses a client whose first two version numbers differ from its own, so a patched client must be built for the version the group's server runs.
+- OpenFreq adds cockpit noise, static and filtering when it plays a call. The companion link takes the sound before that. To see how much it matters, 48 synthetic calls went through OpenFreq's real microphone levelling and receiver code, and were scored on callsigns and digits:
+
+  | Signal above noise | Companion link | Ordinary OpenFreq | Ordinary, ambient noise at 0% |
+  | --- | --- | --- | --- |
+  | 50 dB, such as 20 nm with a clear path | 94% | 91% | 93% |
+  | 30 dB, a little weaker than 150 nm with a clear path | 94% | 87% | 87% |
+  | 20 dB, such as partly behind terrain | 94% | 51% | 59% |
+  | 10 dB | 94% | 0% | not measured |
+
+  So ordinary OpenFreq is nearly as good until signals get weak. The link's figure is one measurement, because signal strength doesn't change what it sends. Network compression, lost packets and real voices weren't included.
 - Separate Radio 1 and Radio 2 pan settings let the generic adapter split its radios too. Panned fully left and right they separate completely, with none of IVC's leak. Guard plays through Radio 1's pan, so a centred call is labelled unknown, not Guard.
 
 ### Technology choices
@@ -250,7 +260,7 @@ All audio is processed on the player’s PC and discarded after captioning.
 
 **Privacy**
 
-- Saving audio is off, and is available only as a visible recording mode for testing.
+- Saving audio is off, and is available only as a visible recording mode for testing. It's on the Help tab, asks each time whether everyone on the radio has agreed, shows "Recording" on the overlay throughout, and is never on when the app starts. Uninstalling leaves recordings alone, because they're the pilot's.
 - Saving a caption transcript is off by default.
 - Voice fingerprints stay in memory and are deleted when the session ends. Saved voiceprints are biometric data, which brings consent and legal duties.
 - No usage data is sent. The app goes online only for updates and model downloads.

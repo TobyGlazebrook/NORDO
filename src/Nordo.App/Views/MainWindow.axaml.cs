@@ -18,6 +18,11 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
     }
 
+    private async void OnOpenRecording(object? sender, RoutedEventArgs e)
+    {
+        if (_app.Recorder.Folder is { } folder && Directory.Exists(folder)) await Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(folder));
+    }
+
     private async void OnSaveDiagnostics(object? sender, RoutedEventArgs e)
     {
         try

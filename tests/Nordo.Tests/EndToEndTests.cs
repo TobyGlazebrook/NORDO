@@ -32,7 +32,8 @@ public class EndToEndTests
         Assert.SkipWhen(Folder is null, "NORDO_MODELS is not set.");
         var (captions, removed) = Caption(leak is { } db ? Leak(Sample(), db) : Sample(), new StereoLayout(true, LeakDecibels: leak));
 
-        captions.RemoveAll(c => removed.Contains(c.Id));
+        // Each call keeps one caption from start to finish, instead of blinking.
+        Assert.Empty(removed);
         var finals = captions.Where(c => c.State == CaptionState.Final).OrderBy(c => c.Id).ToList();
         // The last two overlap, on different radios.
         Assert.Equal("UVUUVGVUV", string.Concat(finals.Select(c => c.Radio.ToString()[0])));

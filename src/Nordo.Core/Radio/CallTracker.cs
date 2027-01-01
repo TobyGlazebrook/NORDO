@@ -17,6 +17,7 @@ internal sealed class CallTracker : IDisposable
     private const int HistorySeconds = 60;
     // Speech is often detected late, which cuts off the callsign, so each call starts this much earlier.
     private const int LeadIn = Rate / 2;
+    private const int Trailing = Rate; // Long enough for one ear to notice a call has ended after the other does.
     private const int FirstProgress = Rate / 2;
     private const int ProgressEvery = Rate;
 
@@ -99,7 +100,9 @@ internal sealed class CallTracker : IDisposable
         // because a separate call may still start underneath it.
         if (Rms(ear.Read(ear.Total - Rate / 4, ear.Total)) < Silent) return; // A call that's ending has nothing left to compare.
         var radio = Identify(ear, ear.Total - Rate / 4, ear.Total);
-        if (radio is null || (radio == _centred && Other(ear)?.Live?.Radio == _centred)) return;
+        if (radio is null) return;
+        // The other ear is already showing this call, or has just finished it.
+        if (radio == _centred && Other(ear) is { } other && (other.Live?.Radio == _centred || ear.Total - other.LastCentredEnd < Trailing)) return;
 
         ear.Live = new LiveCall(Interlocked.Increment(ref s_lastId), radio.Value, Math.Max(ear.Total - Rate / 4 - LeadIn, ear.LastEnd), ear.Total + FirstProgress);
         _onEvent(new CallStarted(ear.Live.Id, radio.Value));
@@ -120,6 +123,9 @@ internal sealed class CallTracker : IDisposable
         }
 
         if (radio == _centred) (ear.LastCentredStart, ear.LastCentredEnd) = (start, end);
+        // If the other ear was showing this call, carry on with its caption.
+        if (radio == _centred && ear.Live is null && Other(ear) is { Live: { } shown } showing && shown.Radio == _centred)
+            (ear.Live, showing.Live) = (shown, null);
         if (ear.Live is null)
         {
             ear.Live = new LiveCall(Interlocked.Increment(ref s_lastId), radio.Value, from, long.MaxValue);
@@ -207,7 +213,7 @@ internal sealed class CallTracker : IDisposable
         public long Total { get; private set; }
         public long LastEnd { get; set; }
         public long LastCentredStart { get; set; }
-        public long LastCentredEnd { get; set; }
+        public long LastCentredEnd { get; set; } = -Trailing;
 
         /// <param name="channel">Null mixes both channels together.</param>
         public void Accept(ReadOnlySpan<short> stereo, int? channel)

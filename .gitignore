@@ -4,3 +4,8 @@ publish/
 releases/
 *.user
 .vs/
+
+# Recorded test flights, which hold real voices.
+NordoBMS recordings/
+events.jsonl
+audio-*.wav

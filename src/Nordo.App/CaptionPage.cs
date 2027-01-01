@@ -92,6 +92,7 @@ public sealed class CaptionPage(OverlayViewModel overlay, Action<string> log) : 
     private object Now() => new
     {
         overlay.Notice,
+        overlay.IsRecording,
         Lines = overlay.Lines.Select(l => new { l.Caption.Radio, l.Caption.State, Speaker = l.Caption.Speaker?.Name, l.SpeakerColour, l.Caption.Words }).ToList(),
         Replies = overlay.Replies.Select(r => r.Text).ToList(),
         overlay.MenuTitle,

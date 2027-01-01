@@ -8,6 +8,7 @@ using Nordo.App.Platform;
 using Nordo.App.ViewModels;
 using Nordo.Core.Bms;
 using Nordo.Core.Captions;
+using Nordo.Core.Recording;
 using Nordo.Core.Replies;
 using Nordo.Core.Setup;
 using Nordo.Core.Speech;
@@ -31,6 +32,11 @@ public sealed class AppController
         Settings = store.Load();
         Overlay = new OverlayViewModel(Settings.Overlay);
         Page = new CaptionPage(Overlay, log.Write);
+        Recorder.Changed += problem => Dispatcher.UIThread.Post(() =>
+        {
+            Overlay.IsRecording = Recorder.IsRecording;
+            if (problem is not null) Overlay.Notify($"✗ {problem}");
+        });
     }
 
     public Settings Settings { get; private set; }
@@ -38,6 +44,7 @@ public sealed class AppController
     public Log Log { get; }
     public OverlayViewModel Overlay { get; }
     public CaptionPage Page { get; }
+    public TestRecorder Recorder { get; } = new();
     public SessionStatus Status { get; private set; } = new(SessionState.Stopped, CaptionSession.StoppedMessage);
     /// <summary>Whether captions are wanted. Spoken replies can be on without them.</summary>
     public bool IsRunning { get; private set; }
@@ -137,11 +144,12 @@ public sealed class AppController
         await RestartAsync();
         Cable?.Dispose();
         Page.Dispose();
+        await Recorder.StopAsync();
     }
 
     private void Begin()
     {
-        var session = new CaptionSession(Settings, Models, Log, IsRunning, Cable is { } cable ? cable.CreateSender : null);
+        var session = new CaptionSession(Settings, Models, Log, IsRunning, Cable is { } cable ? cable.CreateSender : null, recorder: Recorder);
         session.StatusChanged += status => Dispatcher.UIThread.Post(() => SetStatus(status));
         session.CaptionChanged += caption => Dispatcher.UIThread.Post(() => Overlay.Show(caption));
         session.CaptionRemoved += id => Dispatcher.UIThread.Post(() => Overlay.Remove(id));

@@ -16,8 +16,10 @@
   .ownCallsign { font-weight: bold; text-decoration: underline; }
   .urgent { font-weight: bold; font-style: normal; background: #fff; color: #8a1c00; padding: 0 .25em; }
   #menu { border: .3vw solid #c8d0d6; border-radius: 1vw; padding: 1.5vw; margin-bottom: 1.5vw; }
+  #recording { color: #ff9b8f; font-size: 2.6vw; }
   #menu:empty { display: none; }
 </style>
+<p id="recording" hidden>● Recording</p>
 <div id="lines"></div>
 <div id="menu"></div>
 <div id="replies"></div>
@@ -51,6 +53,7 @@
       last = text;
       lines.replaceChildren(...now.lines.map(line));
       replies.replaceChildren(...now.replies.map(reply => part("p", reply)));
+      recording.hidden = !now.isRecording;
       notice.textContent = now.notice || "";
       menu.replaceChildren(...!now.menu ? [] : [part("p", now.menuTitle),
         ...Object.entries(arrows).filter(([way]) => now.menu[way]).map(([way, arrow]) => part("div", arrow + "  " + now.menu[way]))]);
