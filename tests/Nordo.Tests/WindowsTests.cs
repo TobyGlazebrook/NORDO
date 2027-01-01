@@ -102,13 +102,19 @@ public class WindowsTests(ITestOutputHelper output)
             Assert.Equal(["Viper", "Viper one", "Viper one two", "Viper one two, copy"], speech.Words.Select(w => text[..w.End].TrimEnd(',', ' ')));
             Assert.InRange((copy - speech.Words[^1].Start).TotalMilliseconds, -100, 200);
         }
+        output.WriteLine($"Mouth shapes at speed 0: {MouthShapes(text)}"); // For when the rate can't be worked out.
+        Assert.Equal(WindowsVoice.Installed().Count * 2, timed);
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static string MouthShapes(string text)
+    {
         using var synthesizer = new System.Speech.Synthesis.SpeechSynthesizer();
         synthesizer.SetOutputToAudioStream(new MemoryStream(), new System.Speech.AudioFormat.SpeechAudioFormatInfo(48_000, System.Speech.AudioFormat.AudioBitsPerSample.Sixteen, System.Speech.AudioFormat.AudioChannel.Mono));
         var shapes = new System.Collections.Concurrent.ConcurrentQueue<string>();
         synthesizer.VisemeReached += (_, shape) => shapes.Enqueue($"{shape.AudioPosition.TotalMilliseconds:F0}+{shape.Duration.TotalMilliseconds:F0}");
         synthesizer.Speak(text);
-        output.WriteLine($"Mouth shapes at speed 0: {string.Join(" ", shapes)}"); // For when the rate can't be worked out.
-        Assert.Equal(WindowsVoice.Installed().Count * 2, timed);
+        return string.Join(" ", shapes);
     }
 
     [Fact]
