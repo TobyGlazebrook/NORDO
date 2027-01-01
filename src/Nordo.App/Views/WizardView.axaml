@@ -50,7 +50,14 @@
           <CheckBox IsChecked="{Binding PlaysBms}">
             <StackPanel><TextBlock Text="Falcon BMS" FontWeight="SemiBold" /></StackPanel>
           </CheckBox>
-          <StackPanel Spacing="12" Margin="28,0,0,0" IsVisible="{Binding PlaysBms}">
+          <CheckBox IsChecked="{Binding PlaysDcs}">
+            <StackPanel><TextBlock Text="DCS World" FontWeight="SemiBold" /><TextBlock Text="Uses SimpleRadio (SRS). Not tested in a mission yet. Captions show the radio, its frequency and who is talking, if the server allows names." /></StackPanel>
+          </CheckBox>
+          <CheckBox IsChecked="{Binding PlaysOther}">
+            <StackPanel><TextBlock Text="Other games" FontWeight="SemiBold" /><TextBlock Text="Captions only. They can't show who is talking or which radio a call is on, and NordoBMS can't speak for you." /></StackPanel>
+          </CheckBox>
+          <StackPanel Spacing="12" IsVisible="{Binding PlaysBms}">
+            <TextBlock Classes="heading" Text="Voice client for Falcon BMS" />
             <TextBlock Text="Choose the one your squadron's server uses." />
             <RadioButton GroupName="bms" IsChecked="{Binding UseOpenFreq}">
               <StackPanel><TextBlock Text="OpenFreq (recommended)" FontWeight="SemiBold" /><TextBlock Text="With the NordoBMS link added, captions show who is talking, even when people talk over each other. NordoBMS can also speak for you without a virtual cable or a transmit key. Not tested in a mission yet." /></StackPanel>
@@ -70,13 +77,8 @@
               <StackPanel><TextBlock Text="IVC" FontWeight="SemiBold" /><TextBlock Text="The voice client that comes with Falcon BMS. Captions show which radio each call is on, but not who is talking." /></StackPanel>
             </RadioButton>
           </StackPanel>
-          <CheckBox IsChecked="{Binding PlaysDcs}">
-            <StackPanel><TextBlock Text="DCS World" FontWeight="SemiBold" /><TextBlock Text="Uses SimpleRadio (SRS). Not tested in a mission yet. Captions show the radio, its frequency and who is talking, if the server allows names." /></StackPanel>
-          </CheckBox>
-          <CheckBox IsChecked="{Binding PlaysOther}">
-            <StackPanel><TextBlock Text="Other games" FontWeight="SemiBold" /><TextBlock Text="Captions only. They can't show who is talking or which radio a call is on, and NordoBMS can't speak for you." /></StackPanel>
-          </CheckBox>
-          <StackPanel Spacing="12" Margin="28,0,0,0" IsVisible="{Binding PlaysOther}">
+          <StackPanel Spacing="12" IsVisible="{Binding PlaysOther}">
+            <TextBlock Classes="heading" Text="Voice chat for other games" />
             <RadioButton GroupName="other" IsChecked="{Binding UseOther}">
               <StackPanel><TextBlock Text="Another voice app" FontWeight="SemiBold" /><TextBlock Text="Discord, TeamSpeak and others." /></StackPanel>
             </RadioButton>
