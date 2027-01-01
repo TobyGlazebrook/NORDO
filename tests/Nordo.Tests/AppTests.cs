@@ -7,6 +7,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Nordo.App;
 using Nordo.App.Platform;
 using Nordo.App.ViewModels;
@@ -534,6 +536,98 @@ public sealed class AppTests : IDisposable
     {
         public const int Length = 4800;
         public short[] Render(string text) => new short[Length];
+    }
+
+    /// <summary>From choosing a key to a reply on the radio, with SimpleRadio's reports arriving on their real port.</summary>
+    [Fact]
+    public Task Replies_go_through_SimpleRadio() => Session.Dispatch(async () =>
+    {
+        using var srs = new FakeSrs(SrsFeed.Port);
+        var keys = new SrsKeys(srs);
+        var buttons = new FakeButtons();
+        var app = Create();
+        app.Update(s => s with { VoiceClient = VoiceClient.Srs, SetupComplete = true, OwnCallsign = "Viper 2" });
+        app.UseReplies(new FakeVoice(), buttons, new CableService(() => app.Settings.Replies, new FakeSounds(keys)
+        {
+            Names = { [AudioDirection.Playback] = ["CABLE Input (VB-Audio Virtual Cable)"], [AudioDirection.Recording] = ["CABLE Output (VB-Audio Virtual Cable)"] },
+        }, new FakeBms("none").Memory, keys, () => false, () => true, button => button.Id.StartsWith("key:") ? new KeyPress(int.Parse(button.Id[4..])) : null));
+        var main = new MainViewModel(app);
+        Assert.True(main.CanReply);
+        var replies = new RepliesViewModel(app) { Enabled = true };
+        Assert.Contains("needs to know SimpleRadio's transmit key", replies.Status);
+        Assert.Equal("Open the menu", replies.Buttons[0].Label);
+        Assert.DoesNotContain(replies.Buttons, b => b.Label.Contains("VHF"));
+
+        // A joystick button can't be pressed for the pilot, and a reply button would answer itself.
+        var cable = new CableSetupViewModel(app) { SecondsToSwitch = 0 };
+        async Task<string> Choose(string id)
+        {
+            var choosing = cable.ChooseSrsKeyCommand.ExecuteAsync(null);
+            await buttons.PressAsync(id);
+            await choosing;
+            return cable.SrsKeyStatus;
+        }
+        Assert.Contains("can't press", await Choose("pad:1"));
+        app.Update(s => s with { Replies = s.Replies.With(new Bind(new("key:30", "A"), ReplyAction.MenuUhf)).With(new Bind(new("pad:up", "Up"), ReplyAction.Up)) });
+        Assert.Contains("one of your reply buttons", await Choose("key:30"));
+        Assert.Contains("will press", await Choose("key:31"));
+        Assert.Equal(31, app.Settings.Replies.SrsKey);
+        await cable.SetSpareKeyCommand.ExecuteAsync(null);
+        Assert.Equal(CableService.SpareKey.Code, app.Settings.Replies.SrsKey);
+        Assert.Contains("pressed F13", cable.SrsKeyStatus);
+        Assert.Equal(1, keys.Presses);
+
+        using var reports = new Timer(_ => srs.Send(), null, 0, 200);
+        using var client = FakeIvc.Start(_folder, "SR-ClientRadio");
+        await Until(() => app.Replies!.Connected);
+        replies.Reload();
+        Assert.StartsWith("✓ SimpleRadio is running", replies.Status);
+        await Until(() => app.Replies!.Sender!.RadioLabel(RadioName.Unknown) is not null);
+        app.Replies!.Press("key:30");
+        Assert.Equal("Reply on R1 251.000   Choose a layer", app.Overlay.MenuTitle);
+        app.Replies.Press("pad:up");
+        app.Replies.Press("pad:up");
+        await Until(() => app.Overlay.Replies is [{ Update.State: ReplyState.Sent or ReplyState.Failed }]);
+        Assert.StartsWith("✓ Sent on R1 251.000: ", app.Overlay.Replies[0].Text);
+        Assert.Equal((2, FakeVoice.Length), (keys.Presses, keys.Played));
+
+        var window = new MainWindow(app) { DataContext = main, Height = 1500 };
+        window.Show();
+        Assert.IsType<TabControl>(((Panel)window.Content!).Children[1]).SelectedIndex = 2;
+        Dispatcher.UIThread.RunJobs();
+        window.GetVisualDescendants().OfType<Expander>().First().IsExpanded = true;
+        Picture(window, "24-simpleradio-replies");
+        window.Close();
+        app.Replies.Press("key:30");
+        var overlay = new OverlayWindow(app);
+        overlay.Show();
+        Picture(overlay, "25-simpleradio-menu");
+        overlay.Close();
+        await app.QuitAsync();
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    /// <summary>SimpleRadio transmits while its key is down.</summary>
+    private sealed class SrsKeys(FakeSrs srs) : IKeys, IAudioOutput
+    {
+        public int Presses { get; private set; }
+        public int Played { get; private set; }
+        public void Prepare() { }
+
+        public void Hold(KeyPress key, TimeSpan atMost)
+        {
+            Assert.Equal(CableService.SpareKey, key);
+            (srs.Transmitting, Presses) = (true, Presses + 1);
+        }
+
+        public void Release(KeyPress key) => srs.Transmitting = false;
+
+        public Task PlayAsync(short[] audio, CancellationToken ct)
+        {
+            Assert.True(srs.Transmitting);
+            Played += audio.Length;
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeButtons : IButtonSource

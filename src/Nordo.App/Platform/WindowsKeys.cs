@@ -5,6 +5,8 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Nordo.Core.Bms;
+using Nordo.Core.Replies;
+using Nordo.Core.Setup;
 
 namespace Nordo.App.Platform;
 
@@ -47,20 +49,39 @@ internal static class WindowsKeys
     public static string Name(KeyPress key)
     {
         var modifiers = string.Concat(Modifiers.Where(m => key.Modifiers.HasFlag(m.Modifier)).Select(m => $"{m.Modifier} + "));
+        if (key.Code is >= 0x64 and <= 0x66) return $"{modifiers}F{key.Code - 0x64 + 13}"; // Windows has no names for these.
         if (!OperatingSystem.IsWindows()) return $"{modifiers}key 0x{key.Code:X2}";
         var name = new char[64];
         var length = GetKeyNameText((key.Code & 0x7F) << 16 | ((key.Code & 0x80) != 0 ? 1 << 24 : 0), name, name.Length);
         return modifiers + (length > 0 ? new string(name, 0, length) : $"key 0x{key.Code:X2}");
     }
 
-    public static bool BmsInFront()
+    /// <returns>Null for a mouse or controller button, and for keys that Windows can't press by scan code.</returns>
+    public static KeyPress? For(Button button)
+    {
+        if (!OperatingSystem.IsWindows() || !button.Id.StartsWith("key:", StringComparison.Ordinal) || !uint.TryParse(button.Id.AsSpan(4), out var key)) return null;
+        var scan = MapVirtualKey(key, 4); // With 0xE0 in front for keys that share a scan code with another.
+        return (scan >> 8) switch
+        {
+            0 when scan is > 0 and < 0x80 => new KeyPress((int)scan),
+            0xE0 when (scan & 0xFF) < 0x80 => new KeyPress((int)(scan & 0xFF) | 0x80),
+            _ => null,
+        };
+    }
+
+    public static bool BmsInFront() => InFront(name => name.StartsWith("Falcon BMS", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>SimpleRadio's own window counts too, because controllers use it without DCS in front.</summary>
+    public static bool DcsInFront() => InFront(name => name.Equals("DCS", StringComparison.OrdinalIgnoreCase) || name.Equals(VoiceApp.Srs, StringComparison.OrdinalIgnoreCase));
+
+    private static bool InFront(Func<string, bool> wanted)
     {
         if (!OperatingSystem.IsWindows()) return false;
         _ = GetWindowThreadProcessId(GetForegroundWindow(), out var id);
         try
         {
             using var process = Process.GetProcessById((int)id);
-            return process.ProcessName.StartsWith("Falcon BMS", StringComparison.OrdinalIgnoreCase);
+            return wanted(process.ProcessName);
         }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return false; }
     }

@@ -85,6 +85,7 @@ public sealed partial class RepliesViewModel : ObservableObject
         _app = app;
         Voices = [DefaultVoice, .. WindowsVoice.Installed()];
         Cable = new CableSetupViewModel(app);
+        Cable.Changed += RefreshStatus;
         Load();
         app.StatusChanged += RefreshStatus;
         if (app.Replies is { } replies) replies.ConnectedChanged += RefreshStatus;
@@ -142,6 +143,10 @@ public sealed partial class RepliesViewModel : ObservableObject
         if (!_loading) Save(r => r with { Speed = (int)value });
     }
 
+    /// <summary>BMS has a button for each radio. SimpleRadio talks on whichever is selected there.</summary>
+    public bool ChoosesRadio => !UsesSrs;
+    public bool UsesSrs => _app.Settings.VoiceClient == VoiceClient.Srs;
+
     [RelayCommand]
     private void SendUhf() => Send(RadioName.Uhf);
 
@@ -196,7 +201,13 @@ public sealed partial class RepliesViewModel : ObservableObject
     {
         if (_app.Replies is not { } replies) return;
         row.ButtonName = "Press a button or key now…";
-        if (await replies.CaptureAsync(PressWithin) is { } button) Save(r => r.With(row.Job with { Button = button }));
+        if (await replies.CaptureAsync(PressWithin) is { } button)
+        {
+            // NordoBMS would answer its own key press.
+            if (UsesSrs && _app.Cable?.KeyFor(button) is { } key && key.Code == _app.Settings.Replies.SrsKey)
+                Message = $"{button.Name} is SimpleRadio's transmit key. Choose another.";
+            else Save(r => r.With(row.Job with { Button = button }));
+        }
         ShowButtons();
     }
 
@@ -255,7 +266,7 @@ public sealed partial class RepliesViewModel : ObservableObject
     {
         var binds = _app.Settings.Replies.Binds;
         Buttons.Clear();
-        foreach (var action in Enum.GetValues<ReplyAction>()) Buttons.Add(Row(new Bind(new Button("", ""), action)));
+        foreach (var action in Enum.GetValues<ReplyAction>().Where(a => ChoosesRadio || a != ReplyAction.MenuVhf)) Buttons.Add(Row(new Bind(new Button("", ""), action)));
         foreach (var bind in binds.Where(b => b.Phrase is not null)) Buttons.Add(Row(bind));
         foreach (var row in Buttons)
             if ((row.IsPhrase ? row.Job : binds.FirstOrDefault(b => b.Action == row.Job.Action)) is { } bind) row.ButtonName = bind.Button.Name;
@@ -263,23 +274,28 @@ public sealed partial class RepliesViewModel : ObservableObject
 
     private BindRow Row(Bind job) => new(job.Action switch
     {
+        ReplyAction.MenuUhf when UsesSrs => "Open the menu",
         ReplyAction.MenuUhf => "Open the menu for UHF",
         ReplyAction.MenuVhf => "Open the menu for VHF",
         ReplyAction.Cancel => "Stop talking, or go back",
         { } direction => $"Menu {direction.ToString().ToLowerInvariant()}",
+        null when UsesSrs => job.Phrase!,
         null => $"{job.Radio.ToString().ToUpperInvariant()}: {job.Phrase}",
     }, job, this);
 
     private void RefreshStatus()
     {
         var direct = _app.Replies?.Sender is OpenFreqAdapter;
-        var client = _app.Settings.VoiceClient == VoiceClient.Ivc ? "IVC" : "OpenFreq"; // Not shown for other apps.
+        var client = _app.Settings.VoiceClient switch { VoiceClient.Ivc => "IVC", VoiceClient.Srs => "SimpleRadio", _ => "OpenFreq" }; // Not shown for other apps.
+        OnPropertyChanged(nameof(ChoosesRadio));
+        OnPropertyChanged(nameof(UsesSrs));
         NeedsCable = !direct;
         Status = true switch
         {
             _ when !_app.Settings.Replies.Enabled => "Spoken replies are off.",
             _ when direct => "✓ Connected to OpenFreq. Replies are ready.",
             _ when _app.Cable?.Find() is null => "✗ Replies need a virtual audio cable. Set it up below.",
+            _ when UsesSrs && _app.Settings.Replies.SrsKey is null => "✗ NordoBMS needs to know SimpleRadio's transmit key. Set it up below.",
             _ when _app.Replies?.Connected == true => $"✓ {client} is running. Replies go through the cable.",
             _ => $"Waiting for {client} to start.",
         };

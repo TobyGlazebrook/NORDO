@@ -116,7 +116,7 @@ public class WindowsTests(ITestOutputHelper output)
 
         using var keys = new GuardedKeys(WindowsKeys.Set, Program);
         var player = new FakeOutput(() => held);
-        var sender = new PushToTalkSender(BmsMemory.Windows, () => player, keys, () => true, _ => false);
+        var sender = new PushToTalkSender(new BmsTransmitter(BmsMemory.Windows, () => true, _ => false), () => player, keys);
         Assert.Equal(keyFile, BmsMemory.Windows.KeyFile());
         Assert.True(await sender.SendAsync(RadioName.Uhf, new short[48_000], Stop));
         Assert.True(player.HeldThroughout);
@@ -131,6 +131,42 @@ public class WindowsTests(ITestOutputHelper output)
         await Until(() => !held);
         await stop.CancelAsync();
         await game;
+    }
+
+    /// <summary>SimpleRadio reads the keyboard through DirectInput too, from behind DCS.</summary>
+    [Fact]
+    public async Task Holds_the_key_that_SimpleRadio_would_see()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
+        if (!OperatingSystem.IsWindows()) return; // For the compiler.
+        // F13, Home and the right Ctrl key, as Windows numbers them and as DirectInput does.
+        Assert.Equal([0x64, 0xC7, 0x9D, 0x1E], new[] { 0x7C, 0x24, 0xA3, 0x41 }.Select(k => WindowsKeys.For(new Button($"key:{k}", ""))!.Value.Code));
+        Assert.Null(WindowsKeys.For(new Button("pad:1:1", "")));
+
+        using var input = DInput.DirectInput8Create();
+        using var keyboard = input.CreateDevice(PredefinedDevice.SysKeyboard);
+        keyboard.SetDataFormat<RawKeyboardState>();
+        keyboard.SetCooperativeLevel(GetDesktopWindow(), CooperativeLevel.Background | CooperativeLevel.NonExclusive);
+        keyboard.Acquire();
+        var heard = new SrsTransmissions();
+        using var feed = SrsFeed.TryOpen(heard);
+        Assert.NotNull(feed);
+        using var srs = new FakeSrs(SrsFeed.Port);
+        using var reports = new Timer(_ =>
+        {
+            lock (srs)
+            {
+                srs.Transmitting = keyboard.GetCurrentKeyboardState().IsPressed(Key.F13);
+                srs.Send();
+            }
+        }, null, 0, 200);
+        await Until(() => heard.Now() is not null);
+        using var keys = new GuardedKeys(WindowsKeys.Set, Program);
+        var player = new FakeOutput(() => srs.Transmitting);
+        var sender = new PushToTalkSender(new SrsTransmitter(heard, () => CableService.SpareKey, () => true), () => player, keys);
+        Assert.True(await sender.SendAsync(RadioName.Unknown, new short[48_000], Stop));
+        Assert.True(player.HeldThroughout);
+        Assert.False(heard.Now()!.Selected!.Transmitting);
     }
 
     [Fact]

@@ -14,6 +14,12 @@ namespace Nordo.Core.Radio;
 /// <param name="Speaker">Null if the server hides names.</param>
 internal sealed record SrsTransmission(RadioName Radio, string Label, Speaker? Speaker);
 
+/// <summary>The radio the pilot has selected in SimpleRadio, which is the one they'd talk on.</summary>
+internal sealed record SrsSelected(string Label, bool CanTransmit, bool Transmitting);
+
+/// <param name="Selected">Null if none is.</param>
+internal sealed record SrsReport(IReadOnlyList<SrsTransmission> Heard, SrsSelected? Selected);
+
 /// <summary>
 /// Listens to what SimpleRadio (SRS) tells other programs on this PC about five times a second: each radio's
 /// frequency, and who it's receiving. It's meant for cockpit panels, so nothing is sent to SRS or its server.
@@ -58,7 +64,7 @@ internal sealed class SrsFeed : IDisposable
             try
             {
                 var message = _socket.Receive(ref sender);
-                if (Parse(message) is { } now) _heard.Add(Environment.TickCount64, now);
+                if (Parse(message) is { } now) _heard.Report(Environment.TickCount64, now);
             }
             catch (ObjectDisposedException) { return; }
             catch (SocketException) when (_closed) { return; }
@@ -66,8 +72,8 @@ internal sealed class SrsFeed : IDisposable
         }
     }
 
-    /// <returns>Everyone being received now, or null if this isn't a message from SRS.</returns>
-    internal static IReadOnlyList<SrsTransmission>? Parse(ReadOnlyMemory<byte> message)
+    /// <returns>Null if this isn't a message from SRS.</returns>
+    internal static SrsReport? Parse(ReadOnlyMemory<byte> message)
     {
         try
         {
@@ -88,7 +94,7 @@ internal sealed class SrsFeed : IDisposable
                     var name = Text(state, "SentBy");
                     Add(found, on, radios[on], Flag(state, "IsSecondary"), name, name);
                 }
-                return found;
+                return new SrsReport(found, Selected(root, info, radios, older: true));
             }
 
             // From 2.5.100, each radio says it itself, and names are in a list of their own.
@@ -101,23 +107,39 @@ internal sealed class SrsFeed : IDisposable
                 if (Flag(radio, "IsReceiving") && Text(radio, "ReceivedFrom") is var from) Add(found, i, radio, false, from, Name(from));
                 if (Flag(radio, "IsReceivingSecondary") && Text(radio, "ReceivedSecondaryFrom") is var guard) Add(found, i, radio, true, guard, Name(guard));
             }
-            return found;
+            return new SrsReport(found, Selected(root, info, radios, older: false));
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { return null; }
     }
 
     private static void Add(List<SrsTransmission> found, int index, JsonElement radio, bool secondary, string? id, string? name)
     {
-        var mode = (int)Number(radio, "modulation", Disabled);
-        if (mode == Disabled) return;
+        if (Mode(radio) == Disabled) return;
         var mhz = Number(radio, secondary ? "secFreq" : "freq", 0) / Mhz;
-        var (band, label) = index == 0 || mode == Intercom ? (RadioName.Unknown, "INTERCOM")
-            : secondary || IsGuard(mhz) ? (RadioName.Guard, $"R{index} GUARD")
-            : (Band(mhz), $"R{index} {mhz.ToString("0.000", CultureInfo.InvariantCulture)}");
+        var (band, label) = secondary ? (RadioName.Guard, $"R{index} GUARD") : Describe(index, radio, mhz);
         // SRS calls someone with no name "---".
         var speaker = string.IsNullOrWhiteSpace(name) || name == "---" ? null : new Speaker(id ?? name, name.Trim());
         found.Add(new SrsTransmission(band, label, speaker));
     }
+
+    private static (RadioName Band, string Label) Describe(int index, JsonElement radio, double mhz) =>
+        index == 0 || Mode(radio) == Intercom ? (RadioName.Unknown, "INTERCOM")
+        : IsGuard(mhz) ? (RadioName.Guard, $"R{index} GUARD")
+        : (Band(mhz), $"R{index} {mhz.ToString("0.000", CultureInfo.InvariantCulture)}");
+
+    private static SrsSelected? Selected(JsonElement root, JsonElement info, JsonElement radios, bool older)
+    {
+        var index = (int)Number(info, "selected", -1);
+        if (index < 0 || index >= radios.GetArrayLength() || radios[index] is not { ValueKind: JsonValueKind.Object } radio || Mode(radio) == Disabled) return null;
+        var mhz = Number(radio, "freq", 0) / Mhz;
+        var transmitting = !older ? Flag(radio, "IsSending")
+            : Find(root, "RadioSendingState") is { ValueKind: JsonValueKind.Object } sending && Flag(sending, "IsSending") && (int)Number(sending, "SendingOn", -1) == index;
+        // SRS gives a radio that's off a frequency of 1 Hz.
+        var usable = Mode(radio) == Intercom || mhz * Mhz > 100;
+        return new SrsSelected(Describe(index, radio, mhz).Label, usable && !Flag(radio, "rxOnly"), transmitting);
+    }
+
+    private static int Mode(JsonElement radio) => (int)Number(radio, "modulation", Disabled);
 
     private static bool IsGuard(double mhz) => Math.Abs(mhz - 243) < 0.0005 || Math.Abs(mhz - 121.5) < 0.0005;
 

@@ -10,7 +10,8 @@ public enum ReplyState { Waiting, Sending, Sent, Failed, Cancelled }
 
 /// <param name="Text">What was said, for showing on the overlay. Never log it.</param>
 /// <param name="Problem">Why it failed.</param>
-public sealed record ReplyUpdate(long Id, RadioName Radio, string Text, ReplyState State, string? Problem = null);
+/// <param name="RadioLabel">What to call the radio, when the voice client has more to say than <paramref name="Radio"/>.</param>
+public sealed record ReplyUpdate(long Id, RadioName Radio, string Text, ReplyState State, string? Problem = null, string? RadioLabel = null);
 
 /// <summary>
 /// Sends replies one at a time. Each radio has its own line, so a busy radio doesn't hold up the other one.
@@ -21,7 +22,8 @@ public sealed class ReplyQueue(Func<string, short[]> speech, Func<IReplySender?>
     private static readonly TimeSpan WaitForClear = TimeSpan.FromSeconds(6);
     private static readonly TimeSpan LookEvery = TimeSpan.FromMilliseconds(50);
 
-    private readonly Dictionary<RadioName, SemaphoreSlim> _lines = new() { [RadioName.Uhf] = new(1), [RadioName.Vhf] = new(1), [RadioName.Guard] = new(1) };
+    private readonly Dictionary<RadioName, SemaphoreSlim> _lines = new() { [RadioName.Uhf] = new(1), [RadioName.Vhf] = new(1), [RadioName.Guard] = new(1),
+        [RadioName.Unknown] = new(1) }; // Whichever one is selected in the voice client.
     private readonly SemaphoreSlim _voice = new(1);
     private readonly Lock _lock = new();
     private CancellationTokenSource _cancel = new();
@@ -44,7 +46,7 @@ public sealed class ReplyQueue(Func<string, short[]> speech, Func<IReplySender?>
     public async Task SendAsync(RadioName radio, FilledPhrase phrase, bool urgent)
     {
         var id = Interlocked.Increment(ref _lastId);
-        void Report(ReplyState state, string? problem = null) => onUpdate(new ReplyUpdate(id, radio, phrase.Shown, state, problem));
+        void Report(ReplyState state, string? problem = null) => onUpdate(new ReplyUpdate(id, radio, phrase.Shown, state, problem, sender()?.RadioLabel(radio)));
 
         if (phrase.Missing.Count > 0)
         {

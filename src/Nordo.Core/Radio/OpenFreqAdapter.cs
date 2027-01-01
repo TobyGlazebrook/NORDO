@@ -19,6 +19,9 @@ public interface IReplySender
 
     /// <summary>Whether someone is talking on that radio now.</summary>
     bool IsBusy(RadioName radio);
+
+    /// <summary>What to call the radio on screen, when there's more to say than its name.</summary>
+    string? RadioLabel(RadioName radio) => null;
 }
 
 /// <summary>

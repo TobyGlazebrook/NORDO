@@ -20,11 +20,17 @@ public interface ISoundDevices
     Task<short[]> RecordAsync(string name, Func<Task> during);
 }
 
-/// <summary>Sends replies through a virtual audio cable and BMS's own transmit key, for IVC and ordinary OpenFreq.</summary>
-public sealed class CableService(Func<ReplySettings> settings, ISoundDevices sounds, BmsMemory memory, IKeys keys, Func<bool> bmsInFront) : IDisposable
+/// <summary>Sends replies through a virtual audio cable and a transmit key: BMS's for IVC and ordinary OpenFreq, or SimpleRadio's.</summary>
+/// <param name="dcsInFront">Whether DCS or SimpleRadio has the keyboard.</param>
+/// <param name="keyFor">The key a button is, or null if it isn't one that can be pressed.</param>
+public sealed class CableService(Func<ReplySettings> settings, ISoundDevices sounds, BmsMemory memory, IKeys keys, Func<bool> bmsInFront,
+    Func<bool>? dcsInFront = null, Func<Button, KeyPress?>? keyFor = null) : IDisposable
 {
     private const int Rate = 48_000;
     private const int Heard = 1000;
+
+    /// <summary>Few keyboards have an F13, so nothing else is likely to use it.</summary>
+    public static readonly KeyPress SpareKey = new(0x64);
 
     /// <returns>The ends of the cable. The microphone is null if Windows doesn't have it turned on.</returns>
     public (string Playback, string? Microphone)? Find() =>
@@ -35,7 +41,28 @@ public sealed class CableService(Func<ReplySettings> settings, ISoundDevices sou
     public IReadOnlyList<string> PlaybackDevices => sounds.Names(AudioDirection.Playback);
 
     public IReplySender CreateSender(Func<RadioName, bool> busy) =>
-        new PushToTalkSender(memory, () => Find() is { } cable ? sounds.Playback(cable.Playback) : null, keys, bmsInFront, busy);
+        Sender(new BmsTransmitter(memory, bmsInFront, busy));
+
+    internal IReplySender CreateSrsSender(SrsTransmissions srs) =>
+        Sender(new SrsTransmitter(srs, () => settings().SrsKey is { } code ? new KeyPress(code) : null, dcsInFront ?? WindowsKeys.DcsInFront));
+
+    private PushToTalkSender Sender(ITransmitter transmitter) =>
+        new(transmitter, () => Find() is { } cable ? sounds.Playback(cable.Playback) : null, keys);
+
+    public KeyPress? KeyFor(Button button) => (keyFor ?? WindowsKeys.For)(button);
+
+    /// <summary>Presses <see cref="SpareKey"/> for long enough that SimpleRadio notices, while it waits for its new key.</summary>
+    public async Task PressSpareKeyAsync()
+    {
+        var hold = TimeSpan.FromMilliseconds(500);
+        await Task.Run(keys.Prepare);
+        try
+        {
+            keys.Hold(SpareKey, hold);
+            await Task.Delay(hold);
+        }
+        finally { keys.Release(SpareKey); }
+    }
 
     /// <returns>Null for a radio with no key, or null altogether if BMS isn't running.</returns>
     public (KeyPress? Uhf, KeyPress? Vhf)? TransmitKeys()

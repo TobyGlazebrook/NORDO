@@ -18,8 +18,10 @@
         <v:CableSetupView DataContext="{Binding Cable}" />
       </Expander>
 
+      <TextBlock IsVisible="{Binding UsesSrs}" Text="Replies go out on the radio you've selected in SimpleRadio. The menu shows which one that is. Most phrases start with your callsign, so type it on the Settings tab first." />
+
       <TextBlock Classes="heading" Text="Buttons" />
-      <TextBlock Classes="note" Text="A hat switch suits the four menu directions. Avoid buttons that BMS already uses, because BMS still sees them." />
+      <TextBlock Classes="note" Text="A hat switch suits the four menu directions. Avoid buttons that your game already uses, because it still sees them." />
       <ItemsControl ItemsSource="{Binding Buttons}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:BindRow">
@@ -35,15 +37,17 @@
       <TextBlock Text="Give one phrase its own button" />
       <ComboBox ItemsSource="{Binding Phrases}" SelectedItem="{Binding DirectPhrase}" PlaceholderText="Choose a phrase" HorizontalAlignment="Stretch" AutomationProperties.Name="Phrase for a button" />
       <WrapPanel ItemSpacing="10" LineSpacing="10">
-        <Button Content="Add a UHF button" Command="{Binding AddDirectUhfCommand}" />
-        <Button Content="Add a VHF button" Command="{Binding AddDirectVhfCommand}" />
+        <Button Content="Add a UHF button" Command="{Binding AddDirectUhfCommand}" IsVisible="{Binding ChoosesRadio}" />
+        <Button Content="Add a VHF button" Command="{Binding AddDirectVhfCommand}" IsVisible="{Binding ChoosesRadio}" />
+        <Button Content="Add a button" Command="{Binding AddDirectUhfCommand}" IsVisible="{Binding UsesSrs}" />
       </WrapPanel>
 
       <TextBlock Classes="heading" Text="Type to speak" />
       <TextBox Text="{Binding Typed}" PlaceholderText="Type what to say" AutomationProperties.Name="What to say" />
       <WrapPanel ItemSpacing="10" LineSpacing="10">
-        <Button Content="Say on UHF" Command="{Binding SendUhfCommand}" />
-        <Button Content="Say on VHF" Command="{Binding SendVhfCommand}" />
+        <Button Content="Say on UHF" Command="{Binding SendUhfCommand}" IsVisible="{Binding ChoosesRadio}" />
+        <Button Content="Say on VHF" Command="{Binding SendVhfCommand}" IsVisible="{Binding ChoosesRadio}" />
+        <Button Content="Say it" Command="{Binding SendUhfCommand}" IsVisible="{Binding UsesSrs}" />
       </WrapPanel>
 
       <TextBlock Classes="heading" Text="Voice" />
@@ -52,6 +56,7 @@
 
       <TextBlock Classes="heading" Text="Phrases" />
       <TextBlock Classes="note" Text="{}{callsign} becomes your callsign. For {bearing}, {range} and {altitude}, the menu asks you for the number. {fuel}, {heading}, {angels} and {bullseye} come from your jet when you press the button. Urgent phrases don't wait for others to finish talking." />
+      <TextBlock Classes="note" IsVisible="{Binding UsesSrs}" Text="{}DCS doesn't tell NordoBMS about your jet, so phrases with {fuel}, {heading}, {angels} or {bullseye} can't be sent. Change or remove them here." />
       <ItemsControl ItemsSource="{Binding Layers}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:LayerRow">

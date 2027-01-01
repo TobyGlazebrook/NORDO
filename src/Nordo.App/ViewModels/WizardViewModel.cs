@@ -79,7 +79,8 @@ public sealed partial class WizardViewModel : ObservableObject
         Enum.GetValues<WizardStep>().Where(s => s switch
         {
             WizardStep.PrepareIvc => UseIvc && (SelectedInstall is not null || Step < WizardStep.FindBms),
-            WizardStep.FindBms or WizardStep.Replies => UseIvc || UseOpenFreq, // Only BMS has a briefing, and a transmit key that NordoBMS can find.
+            WizardStep.FindBms => UseIvc || UseOpenFreq, // Only BMS has a briefing.
+            WizardStep.Replies => UseIvc || UseOpenFreq || UseSrs, // The others have no transmit key that NordoBMS can press.
             _ => true,
         }).ToList();
 

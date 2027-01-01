@@ -151,7 +151,8 @@ public sealed class AppController
 
     private void Begin()
     {
-        var session = new CaptionSession(Settings, Models, Log, IsRunning, Cable is { } cable ? cable.CreateSender : null, recorder: Recorder);
+        var session = new CaptionSession(Settings, Models, Log, IsRunning, Cable is { } cable ? cable.CreateSender : null, recorder: Recorder,
+            throughSrs: Cable is { } srsCable ? srsCable.CreateSrsSender : null);
         session.StatusChanged += status => Dispatcher.UIThread.Post(() => SetStatus(status));
         session.CaptionChanged += caption => Dispatcher.UIThread.Post(() => Overlay.Show(caption));
         session.CaptionRemoved += id => Dispatcher.UIThread.Post(() => Overlay.Remove(id));

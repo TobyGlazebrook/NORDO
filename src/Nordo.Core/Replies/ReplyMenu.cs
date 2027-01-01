@@ -14,7 +14,7 @@ public enum ReplyAction { MenuUhf, MenuVhf, Up, Right, Down, Left, Cancel }
 public sealed record ReplyRequest(string Text, bool Urgent, RadioName Radio, IReadOnlyDictionary<string, string> Picked);
 
 /// <summary>What each direction does now. Null when it does nothing.</summary>
-public sealed record MenuView(RadioName Radio, string Title, string? Up, string? Right, string? Down, string? Left);
+public sealed record MenuView(RadioName Radio, string Title, string? Up, string? Right, string? Down, string? Left, string? RadioLabel = null);
 
 /// <summary>A state machine for the layered menu: layers, then phrases, then any numbers. Use it from one thread.</summary>
 public sealed class ReplyMenu(Func<PhraseSet> phrases, Func<string, string?> value, Func<DateTime>? now = null)

@@ -13,11 +13,17 @@ internal sealed class FakeSrs(int port, bool older = false) : IDisposable
 {
     private readonly UdpClient _socket = new();
 
+    /// <summary>-1 for none.</summary>
+    public int Selected { get; set; } = 1;
+    public bool Transmitting { get; set; }
+
     /// <param name="receiving">Which radio, on guard or not, from whom. A null name is one the server hides.</param>
     public void Send(params (int Radio, bool Guard, string Id, string? Name)[] receiving) =>
-        _socket.Send(Message(older, receiving), new IPEndPoint(IPAddress.Loopback, port));
+        _socket.Send(Message(older, Selected, Transmitting, receiving), new IPEndPoint(IPAddress.Loopback, port));
 
-    public static byte[] Message(bool older, params (int Radio, bool Guard, string Id, string? Name)[] receiving)
+    public static byte[] Message(bool older, params (int Radio, bool Guard, string Id, string? Name)[] receiving) => Message(older, 1, false, receiving);
+
+    public static byte[] Message(bool older, int selected, bool transmitting, params (int Radio, bool Guard, string Id, string? Name)[] receiving)
     {
         // The intercom, then a Hornet's two radios. The rest are empty.
         double[] tuned = [100, 251_000_000, 133_000_000, 243_000_000];
@@ -28,7 +34,9 @@ internal sealed class FakeSrs(int port, bool older = false) : IDisposable
                 ["freq"] = i < tuned.Length ? tuned[i] : 1.0, ["secFreq"] = i is 1 or 2 ? 243_000_000.0 : 1.0,
                 ["modulation"] = i == 0 ? 2 : i < tuned.Length ? 0 : 3, ["name"] = $"radio {i}",
             };
+            if (i == 3) radio["rxOnly"] = true;
             if (older) return radio;
+            radio["IsSending"] = transmitting && i == selected;
             string From(bool guard) => receiving.FirstOrDefault(r => r.Radio == i && r.Guard == guard).Id ?? Guid.Empty.ToString();
             radio["IsReceiving"] = receiving.Any(r => r.Radio == i && !r.Guard);
             radio["ReceivedFrom"] = From(false);
@@ -36,11 +44,11 @@ internal sealed class FakeSrs(int port, bool older = false) : IDisposable
             radio["ReceivedSecondaryFrom"] = From(true);
             return radio;
         }).ToList();
-        var info = new { radios, unit = "FA-18C_hornet", selected = 1 };
+        var info = new { radios, unit = "FA-18C_hornet", selected };
         object state = older
             ? new
             {
-                RadioInfo = info, RadioSendingState = new { IsSending = false }, ClientCountConnected = 3,
+                RadioInfo = info, RadioSendingState = new { IsSending = transmitting, SendingOn = selected }, ClientCountConnected = 3,
                 RadioReceivingState = Enumerable.Range(0, 11).Select(i => receiving.Where(r => r.Radio == i)
                     .Select(r => new { ReceivedOn = i, IsSecondary = r.Guard, SentBy = r.Name ?? "---", IsReceiving = true }).FirstOrDefault()),
             }
