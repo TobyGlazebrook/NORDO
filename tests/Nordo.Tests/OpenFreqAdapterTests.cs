@@ -6,6 +6,7 @@ using System.Collections.Concurrent;
 using Nordo.Core.Audio;
 using Nordo.Core.Captions;
 using Nordo.Core.Radio;
+using Nordo.Core.Replies;
 using Nordo.Core.Recording;
 using Nordo.Core.Speech;
 using Nordo.Replay;
@@ -50,6 +51,48 @@ public class OpenFreqAdapterTests
         await openFreq.DisposeAsync();
         Assert.False(await sending);
         await running;
+    }
+
+    [Fact]
+    public async Task Talks_while_the_pilot_transmits()
+    {
+        await using var openFreq = new FakeOpenFreq();
+        using var adapter = await ConnectAsync(openFreq);
+        _ = Task.Run(() => adapter.Run(_ => { }, Ct), Ct);
+        async Task Until(Func<bool> ready)
+        {
+            for (var i = 0; i < 1000 && !ready(); i++) await Task.Delay(5, Ct);
+            Assert.True(ready());
+        }
+        await openFreq.StatusAsync();
+        Assert.Null(adapter.Held); // An older link never says when the pilot transmits.
+        await openFreq.TransmittingAsync();
+        await Until(() => adapter.Held is not null);
+        var started = false;
+        Assert.False(await adapter.Held!.SayAsync(new short[480], () => started = true, Ct));
+        Assert.False(started);
+
+        await openFreq.TransmittingAsync(133000);
+        await Until(() => adapter.Transmitting == new Transmission(RadioName.Vhf));
+        var saying = adapter.Held.SayAsync(new short[480], () => started = true, Ct);
+        var (type, header, samples) = await openFreq.ReadAsync();
+        Assert.Equal(('R', true, 480), (type, header!.Value.GetProperty("whileTransmitting").GetBoolean(), samples));
+        await openFreq.DoneAsync(header.Value.GetProperty("id").GetInt32(), true);
+        Assert.True(await saying);
+        Assert.True(started);
+
+        // In GCI mode there's only a frequency.
+        await openFreq.TransmittingAsync(339750);
+        await Until(() => adapter.Transmitting?.Label is not null);
+        Assert.Equal(RadioBand.Text(339.75), adapter.Transmitting!.Label);
+
+        using var cancel = new CancellationTokenSource();
+        saying = adapter.Held.SayAsync(new short[480], () => { }, cancel.Token);
+        header = (await openFreq.ReadAsync()).Header;
+        await cancel.CancelAsync();
+        Assert.Equal('X', (await openFreq.ReadAsync()).Type);
+        await openFreq.DoneAsync(header!.Value.GetProperty("id").GetInt32(), false);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => saying);
     }
 
     [Fact]

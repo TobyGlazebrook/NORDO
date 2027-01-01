@@ -6,17 +6,26 @@ using Nordo.Core.Radio;
 
 namespace Nordo.Core.Replies;
 
-public enum ReplyState { Waiting, Sending, Sent, Failed, Cancelled }
+/// <summary><see cref="Ready"/> is waiting for the pilot to transmit. <see cref="Partial"/> is when they stopped before the end.
+/// <see cref="Replaced"/> is when they chose something else instead.</summary>
+public enum ReplyState { Waiting, Sending, Sent, Failed, Cancelled, Ready, Partial, Replaced }
 
 /// <param name="Text">What was said, for showing on the overlay. Never log it.</param>
 /// <param name="Problem">Why it failed.</param>
 /// <param name="RadioLabel">What to call the radio, when the voice client has more to say than <paramref name="Radio"/>.</param>
-public sealed record ReplyUpdate(long Id, RadioName Radio, string Text, ReplyState State, string? Problem = null, string? RadioLabel = null);
+public sealed record ReplyUpdate(long Id, RadioName Radio, string Text, ReplyState State, string? Problem = null, string? RadioLabel = null)
+{
+    /// <summary>How many characters of <see cref="Text"/> the voice has reached. For <see cref="ReplyState.Partial"/>, how many it finished.</summary>
+    public int Said { get; init; }
+
+    /// <summary>Whether the pilot is holding the transmit key, rather than NordoBMS.</summary>
+    public bool Held { get; init; }
+}
 
 /// <summary>
 /// Sends replies one at a time. Each radio has its own line, so a busy radio doesn't hold up the other one.
 /// </summary>
-public sealed class ReplyQueue(Func<string, short[]> speech, Func<IReplySender?> sender, Action<ReplyUpdate> onUpdate)
+public sealed class ReplyQueue(Func<string, Speech> speech, Func<IReplySender?> sender, Action<ReplyUpdate> onUpdate)
 {
     // Long enough for most calls to end, and short enough that the reply still makes sense.
     private static readonly TimeSpan WaitForClear = TimeSpan.FromSeconds(6);
@@ -28,7 +37,10 @@ public sealed class ReplyQueue(Func<string, short[]> speech, Func<IReplySender?>
     private readonly Lock _lock = new();
     private CancellationTokenSource _cancel = new();
     private int _pending;
-    private long _lastId;
+    private static long _lastId;
+
+    /// <summary>Different for every reply, however it's sent.</summary>
+    internal static long NextId() => Interlocked.Increment(ref _lastId);
 
     public bool IsBusy => Volatile.Read(ref _pending) > 0;
 
@@ -45,13 +57,13 @@ public sealed class ReplyQueue(Func<string, short[]> speech, Func<IReplySender?>
     /// <returns>When the reply has been sent, has failed or was cancelled. It never throws.</returns>
     public async Task SendAsync(RadioName radio, FilledPhrase phrase, bool urgent)
     {
-        var id = Interlocked.Increment(ref _lastId);
+        var id = NextId();
         string? label = null;
-        void Report(ReplyState state, string? problem = null)
+        void Report(ReplyState state, string? problem = null, int said = 0)
         {
             // Once it's on its way, the pilot may choose another radio, which isn't the one it went out on.
             if (state is ReplyState.Waiting or ReplyState.Sending) label = sender()?.RadioLabel(radio) ?? label;
-            onUpdate(new ReplyUpdate(id, radio, phrase.Shown, state, problem, label));
+            onUpdate(new ReplyUpdate(id, radio, phrase.Shown, state, problem, label) { Said = said });
         }
 
         if (phrase.Missing.Count > 0)
@@ -82,7 +94,19 @@ public sealed class ReplyQueue(Func<string, short[]> speech, Func<IReplySender?>
                         return;
                     }
                     Report(ReplyState.Sending);
-                    var sent = await connected.SendAsync(radio, audio, ct);
+                    using var ended = new CancellationTokenSource();
+                    var following = Task.CompletedTask;
+                    bool sent;
+                    try
+                    {
+                        sent = await connected.SendAsync(radio, audio.Audio, ct,
+                            () => following = audio.FollowAsync(phrase, (said, _) => Report(ReplyState.Sending, said: said), ended.Token));
+                    }
+                    finally
+                    {
+                        await ended.CancelAsync();
+                        await following; // So nothing is reported after the end.
+                    }
                     if (sent) Report(ReplyState.Sent);
                     else if (ct.IsCancellationRequested) Report(ReplyState.Cancelled);
                     else Report(ReplyState.Failed, "The radio is off, or you were already transmitting.");

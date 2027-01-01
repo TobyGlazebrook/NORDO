@@ -16,7 +16,7 @@ internal sealed class WindowsVoice(Func<ReplySettings> settings) : ISpeechVoice
     private const int Quiet = 200;
     private const int Loudest = 23_000; // About 3 dB below the limit.
 
-    public short[] Render(string text)
+    public Speech Render(string text)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Spoken replies need Windows.");
         return Trim(Speak(text, settings()));
@@ -38,7 +38,7 @@ internal sealed class WindowsVoice(Func<ReplySettings> settings) : ISpeechVoice
     }
 
     [SupportedOSPlatform("windows")]
-    private static short[] Speak(string text, ReplySettings settings)
+    private static Speech Speak(string text, ReplySettings settings)
     {
         using var synthesizer = new SpeechSynthesizer();
         if (synthesizer.GetInstalledVoices().All(v => !v.Enabled))
@@ -47,22 +47,31 @@ internal sealed class WindowsVoice(Func<ReplySettings> settings) : ISpeechVoice
         synthesizer.Rate = settings.Speed;
         using var sound = new MemoryStream();
         synthesizer.SetOutputToAudioStream(sound, new SpeechAudioFormatInfo(Rate, AudioBitsPerSample.Sixteen, AudioChannel.Mono));
+        var words = new List<SpokenWord>();
+        using var completed = new ManualResetEventSlim();
+        synthesizer.SpeakProgress += (_, word) => { lock (words) words.Add(new SpokenWord(word.AudioPosition, word.CharacterPosition + word.CharacterCount)); };
+        synthesizer.SpeakCompleted += (_, _) => completed.Set();
         synthesizer.Speak(text);
+        completed.Wait(TimeSpan.FromMilliseconds(500)); // The last words can be reported after it returns.
         synthesizer.SetOutputToNull();
         var samples = new short[sound.Length / 2];
         Buffer.BlockCopy(sound.GetBuffer(), 0, samples, 0, samples.Length * 2);
-        return samples;
+        lock (words) return new Speech(samples, words.Where(w => w.End > 0 && w.End <= text.Length).OrderBy(w => w.Start).ToList());
     }
 
     /// <summary>Takes off the silence at each end, so the radio isn't held open for nothing, and evens out how loud voices are.</summary>
-    internal static short[] Trim(short[] samples)
+    internal static Speech Trim(Speech speech)
     {
+        var samples = speech.Audio;
         var first = Array.FindIndex(samples, s => Math.Abs((int)s) > Quiet);
         if (first < 0) throw new InvalidOperationException("The voice made no sound.");
         var last = Array.FindLastIndex(samples, s => Math.Abs((int)s) > Quiet);
         const int margin = Rate / 20;
-        var kept = samples[Math.Max(0, first - margin)..Math.Min(samples.Length, last + margin)];
+        var from = Math.Max(0, first - margin);
+        var kept = samples[from..Math.Min(samples.Length, last + margin)];
+        var cut = TimeSpan.FromSeconds((double)from / Rate);
         var gain = (double)Loudest / kept.Max(s => Math.Abs((int)s));
-        return Array.ConvertAll(kept, s => (short)Math.Round(s * gain));
+        return new Speech(Array.ConvertAll(kept, s => (short)Math.Round(s * gain)),
+            speech.Words.Select(w => w with { Start = w.Start > cut ? w.Start - cut : TimeSpan.Zero }).ToList());
     }
 }

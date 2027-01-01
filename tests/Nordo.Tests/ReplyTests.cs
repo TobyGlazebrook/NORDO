@@ -194,12 +194,12 @@ public class ReplyTests
     /// <summary>"Speaks" the text as character codes, so the sender can tell what was said.</summary>
     private sealed class Voice : ISpeechVoice
     {
-        public short[] Render(string text) => text.Select(c => (short)c).ToArray();
+        public Speech Render(string text) => new(text.Select(c => (short)c).ToArray(), []);
     }
 
     private sealed class BrokenVoice : ISpeechVoice
     {
-        public short[] Render(string text) => throw new InvalidOperationException("No voice is installed.");
+        public Speech Render(string text) => throw new InvalidOperationException("No voice is installed.");
     }
 
     [Fact]
@@ -230,7 +230,7 @@ public class ReplyTests
         public bool IsBusy(RadioName radio) => Busy;
         public string? RadioLabel(RadioName radio) => Label;
 
-        public async Task<bool> SendAsync(RadioName radio, short[] audio, CancellationToken ct)
+        public async Task<bool> SendAsync(RadioName radio, short[] audio, CancellationToken ct, Action? onStart = null)
         {
             MostAtOnce = Math.Max(MostAtOnce, Interlocked.Increment(ref _now));
             try { await Task.Delay(Length, ct); }

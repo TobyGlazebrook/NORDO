@@ -9,7 +9,25 @@ namespace Nordo.Core.Replies;
 /// <param name="Shown">What the overlay says, such as "bearing 040".</param>
 /// <param name="Spoken">What the voice says, such as "bearing zero four zero".</param>
 /// <param name="Missing">Placeholders that couldn't be filled. Don't send the phrase if there are any.</param>
-public sealed record FilledPhrase(string Shown, string Spoken, IReadOnlyList<string> Missing);
+public sealed record FilledPhrase(string Shown, string Spoken, IReadOnlyList<string> Missing)
+{
+    /// <summary>The same phrase in pieces, for matching the voice to the words on screen. Empty when both are the same.</summary>
+    public IReadOnlyList<(string Shown, string Spoken)> Parts { get; init; } = [];
+
+    /// <summary>How many characters of <see cref="Shown"/> cover this many of <see cref="Spoken"/>.</summary>
+    internal int ShownBy(int spoken)
+    {
+        var shown = 0;
+        foreach (var part in Parts.Count > 0 ? Parts : [(Shown, Spoken)])
+        {
+            if (spoken <= 0) break;
+            // "040" is said as three words, but it's one on screen.
+            shown += part.Shown == part.Spoken ? Math.Min(spoken, part.Shown.Length) : part.Shown.Length;
+            spoken -= part.Spoken.Length;
+        }
+        return shown;
+    }
+}
 
 /// <summary>Turns a phrase with placeholders into a finished sentence.</summary>
 public static partial class PhraseText
@@ -32,17 +50,22 @@ public static partial class PhraseText
     public static FilledPhrase Fill(string text, Func<string, string?> value)
     {
         var missing = new List<string>();
-        string Replace(bool spoken) => Placeholder().Replace(text, match =>
+        var parts = new List<(string Shown, string Spoken)>();
+        var at = 0;
+        foreach (Match match in Placeholder().Matches(text))
         {
+            if (match.Index > at) parts.Add((text[at..match.Index], text[at..match.Index]));
+            at = match.Index + match.Length;
             var name = match.Groups[1].Value;
-            if (value(name) is not { Length: > 0 } found)
+            if (value(name) is { Length: > 0 } found) parts.AddRange(Say(name, found));
+            else
             {
                 if (!missing.Contains(name)) missing.Add(name);
-                return match.Value;
+                parts.Add((match.Value, match.Value));
             }
-            return spoken ? Say(name, found) : Show(name, found);
-        });
-        return new FilledPhrase(Replace(spoken: false), Replace(spoken: true), missing);
+        }
+        if (at < text.Length) parts.Add((text[at..], text[at..]));
+        return new FilledPhrase(string.Concat(parts.Select(p => p.Shown)), string.Concat(parts.Select(p => p.Spoken)), missing) { Parts = parts };
     }
 
     private static string Show(string name, string value) => name switch
@@ -52,14 +75,14 @@ public static partial class PhraseText
         _ => value,
     };
 
-    private static string Say(string name, string value) => name switch
+    private static (string Shown, string Spoken)[] Say(string name, string value) => name switch
     {
         // "Viper12" is said "Viper one two", and a bearing is said one digit at a time.
-        "callsign" or "bearing" or "heading" => Spell(value),
-        "fuel" => Spell(value.Replace(".", " point ")),
+        "callsign" or "bearing" or "heading" => [(value, Spell(value))],
+        "fuel" => [(value, Spell(value.Replace(".", " point ")))],
         // The distance is said as a number, unlike the bearing before it.
-        "bullseye" => $"{Spell(value[..3])}{value[3..]}",
-        _ => Show(name, value),
+        "bullseye" => [(value[..3], Spell(value[..3])), (value[3..], value[3..])],
+        _ => [(Show(name, value), Show(name, value))],
     };
 
     private static string Spell(string value) => string.Join(' ', value.SelectMany(c =>

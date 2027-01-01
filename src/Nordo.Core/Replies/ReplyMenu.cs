@@ -14,7 +14,8 @@ public enum ReplyAction { MenuUhf, MenuVhf, Up, Right, Down, Left, Cancel }
 public sealed record ReplyRequest(string Text, bool Urgent, RadioName Radio, IReadOnlyDictionary<string, string> Picked);
 
 /// <summary>What each direction does now. Null when it does nothing.</summary>
-public sealed record MenuView(RadioName Radio, string Title, string? Up, string? Right, string? Down, string? Left, string? RadioLabel = null);
+/// <param name="PilotChoosesRadio">It goes out on whichever radio they transmit on.</param>
+public sealed record MenuView(RadioName Radio, string Title, string? Up, string? Right, string? Down, string? Left, string? RadioLabel = null, bool PilotChoosesRadio = false);
 
 /// <summary>A state machine for the layered menu: layers, then phrases, then any numbers. Use it from one thread.</summary>
 /// <param name="canSay">Phrases that can't be said leave a gap, so that every other phrase keeps its direction in every game.</param>

@@ -34,6 +34,15 @@ public sealed partial class CableSetupViewModel : ObservableObject
     public bool IsOpenFreq => IsBms && !IsIvc;
     public bool IsSrs => _shows(Game.Dcs);
     public bool IsBms => _shows(Game.Bms);
+    /// <summary>A pilot who transmits for themselves has no keys to set up.</summary>
+    public bool PressesKey => _app.Settings.Replies.PressesKey;
+    public bool ShowsBmsKeys => IsBms && PressesKey;
+    public bool ShowsSrsKey => IsSrs && PressesKey;
+
+    public string Explanation => PressesKey
+        ? "NordoBMS talks by holding the transmit key and playing the reply into a virtual audio cable, which your voice client uses as its microphone."
+        : "While you hold your transmit key, NordoBMS plays the reply into a virtual audio cable, which your voice client uses as its microphone.";
+
     public string SrsHeading => $"{(IsBms ? 4 : 3)}. SimpleRadio's transmit key";
 
     /// <summary>Raised when what replies need may have changed.</summary>
@@ -113,6 +122,9 @@ public sealed partial class CableSetupViewModel : ObservableObject
         OnPropertyChanged(nameof(IsSrs));
         OnPropertyChanged(nameof(IsBms));
         OnPropertyChanged(nameof(SrsHeading));
+        OnPropertyChanged(nameof(Explanation));
+        OnPropertyChanged(nameof(ShowsBmsKeys));
+        OnPropertyChanged(nameof(ShowsSrsKey));
         SrsAdvice = $"In SimpleRadio, choose {(Microphone is null ? "the cable" : $"\"{Microphone}\"")} as the microphone. It won't hear your own microphone until you change it back.";
         if (!IsSettingKey) ShowSrsKey();
         Changed?.Invoke();

@@ -35,6 +35,8 @@ internal sealed class FakeOpenFreq : IAsyncDisposable
     public Task GciVoiceAsync(string peer, string name, int khz, ReadOnlySpan<short> audio) =>
         WriteAsync('A', WithHeader(new { peer, name, khz, radio = (string?)null }, MemoryMarshal.AsBytes(audio)));
 
+    public Task TransmittingAsync(params int[] khz) => WriteAsync('T', JsonSerializer.SerializeToUtf8Bytes(new { khz }));
+
     public Task DoneAsync(int id, bool sent) => WriteAsync('D', JsonSerializer.SerializeToUtf8Bytes(new { id, sent }));
 
     public async Task<(char Type, JsonElement? Header, int Samples)> ReadAsync()

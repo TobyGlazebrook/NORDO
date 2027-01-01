@@ -89,6 +89,8 @@ Voice matching needs a second or two of speech. Short calls such as “copy” a
 | T12 | Fill in live values at the moment of the press, such as `{callsign}, bingo, {fuel}`. Show the finished sentence on the overlay. If a value can't be read, don't send the phrase, and say why. |
 | T13 | For values the app can't read, such as a bandit's position, let the pilot pick the numbers from the menu. |
 | T14 | Replies work with captions turned off, without the speech model download. |
+| T15 | By default, keep the chosen phrase until the pilot holds their own transmit key, and say it while they hold on. Letting go stops it. |
+| T16 | Mark each word on the overlay as it is said. |
 
 Live values can't be fully rendered in advance, so T12 joins ready-made clips of numbers to the rendered phrase to stay within T3's time.
 
@@ -96,7 +98,11 @@ BMS publishes live cockpit data through shared memory, including position, headi
 
 **Built so far**
 
-- There are two ways to send. The modified OpenFreq takes replies directly. For IVC and ordinary OpenFreq, NordoBMS holds BMS's own transmit key and plays the reply into a virtual audio cable that the voice client uses as its microphone.
+- By default the pilot transmits and NordoBMS only talks (`HeldReplies`). They choose a phrase, then hold their own key or HOTAS button for whichever radio they want. Speech starts 0.2 seconds after BMS, SimpleRadio or the OpenFreq link says they're transmitting, and stops if they let go. A press that ends before the first word keeps the phrase ready. Live values are refreshed every half second until then. An unused phrase is dropped after 30 seconds.
+- NordoBMS presses nothing that way, so it can't leave a radio transmitting, needs no transmit key set up and doesn't care which window is in front.
+- The overlay marks each word when the voice starts it, using the timings that the Windows voice gives. If the pilot lets go early, it shows only the words that had finished. Others may have heard slightly more or less, because of the voice client's own delay.
+- The pilot can instead have NordoBMS transmit as soon as a phrase is chosen. The next three points are about that way, which is also used when the OpenFreq link is too old to say when the pilot transmits.
+- That has two ways to send. The modified OpenFreq takes replies directly. For IVC and ordinary OpenFreq, NordoBMS holds BMS's own transmit key and plays the reply into a virtual audio cable that the voice client uses as its microphone.
 - The transmit keys come from the key file that BMS says it's using. A key that needs another pressed first isn't supported. BMS must be the window in front, or the reply is refused, because the key would go to another program.
 - A reply starts only once BMS's shared memory shows the right radio transmitting, and stops if that ends early. If BMS never answers, the message suggests running NordoBMS as administrator too.
 - T1 to T6, T8, T10, T11, T13 and T14 are built, and T7 is a box on the Replies tab rather than on the overlay. For T9, setup explains how to have Windows feed a microphone into the cable.
@@ -216,7 +222,7 @@ record SpeakerGuess(string Id, string? Name, float Confidence);
 **OpenFreq** ([source code](https://github.com/UOAF/OpenFreq))
 
 - Each talker arrives as a separate stream, tagged with display name and frequency.
-- In GCI mode there are no cockpit radios, so captions show the frequency instead, such as "339.750". Panning makes no difference to the companion link, which takes the sound before that. Replies need BMS mode.
+- In GCI mode there are no cockpit radios, so captions show the frequency instead, such as "339.750". Panning makes no difference to the companion link, which takes the sound before that. With the link, replies go out on whatever the pilot is transmitting on, so they work in GCI mode too if NordoBMS isn't holding the key.
 - BMS allows one radio client at a time, so this app can’t connect as a second one. The adapter uses a small local link inside OpenFreq that streams audio out and accepts replies. It's written, as [a patch and a build script](../integrations/openfreq/README.md), and hasn't been offered to OpenFreq yet.
 - In a test with OpenFreq's real server and network code, two callers talking over each other on one radio were captioned separately with the right names, and the other pilot heard a reply. It hasn't been tested in BMS.
 - The server refuses a client whose first two version numbers differ from its own, so a patched client must be built for the version the group's server runs.
@@ -333,6 +339,7 @@ Accuracy on real radio audio is the largest risk, which is why it is tested firs
 
 **Open questions**
 
+- [ ] Can NordoBMS say when a channel has been stepped on? IVC plays a tone when two people transmit at once, and neither is heard. OpenFreq's radio effects include "stepped-on" tones too, but our link gets each speaker separately, before the effects, so it can spot the overlap without them. For IVC it needs a recording of the tone. Not built.
 - [ ] Does IVC’s `radio-log.txt` name who is transmitting? If so, it replaces voice matching on IVC.
 - [x] Does `offset = 2` separate the radios fully, or only partly? Only partly: 5.3 dB between the ears in the first IVC test. Labels were right, but overlapping calls need the leak removed.
 - [ ] Does turning a cockpit radio down reduce the captured audio, and by how much?

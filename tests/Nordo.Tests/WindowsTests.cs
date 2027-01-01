@@ -33,10 +33,11 @@ public class WindowsTests(ITestOutputHelper output)
     {
         var sound = new short[48000];
         for (var i = 20000; i < 30000; i++) sound[i] = (short)(i % 2 == 0 ? 5000 : -5000);
-        var trimmed = WindowsVoice.Trim(sound);
-        Assert.InRange(trimmed.Length, 10000, 15000);
-        Assert.Equal(23000, trimmed.Max());
-        Assert.Throws<InvalidOperationException>(() => WindowsVoice.Trim(new short[100]));
+        var trimmed = WindowsVoice.Trim(new Speech(sound, [new(TimeSpan.Zero, 1), new(TimeSpan.FromMilliseconds(20000 / 48.0), 2)]));
+        Assert.InRange(trimmed.Audio.Length, 10000, 15000);
+        Assert.Equal(23000, trimmed.Audio.Max());
+        Assert.Equal([0, 50], trimmed.Words.Select(w => Math.Round(w.Start.TotalMilliseconds)));
+        Assert.Throws<InvalidOperationException>(() => WindowsVoice.Trim(new Speech(new short[100], [])));
     }
 
     [Fact]
@@ -46,8 +47,12 @@ public class WindowsTests(ITestOutputHelper output)
         output.WriteLine($"Voices: {string.Join(", ", WindowsVoice.Installed())}");
         var clock = Stopwatch.StartNew();
         var normal = new WindowsVoice(() => new ReplySettings()).Render("Viper one two, copy");
-        output.WriteLine($"{normal.Length / 48000.0:F2} seconds of speech, made in {clock.ElapsedMilliseconds} ms");
-        Assert.InRange(normal.Length, 48000 / 2, 48000 * 5);
+        output.WriteLine($"{normal.Length.TotalSeconds:F2} seconds of speech, made in {clock.ElapsedMilliseconds} ms");
+        Assert.InRange(normal.Length.TotalSeconds, 0.5, 5);
+        output.WriteLine($"Words: {string.Join(", ", normal.Words.Select(w => $"{"Viper one two, copy"[..w.End]} at {w.Start.TotalMilliseconds:F0} ms"))}");
+        Assert.Equal(["Viper", "Viper one", "Viper one two", "Viper one two, copy"], normal.Words.Select(w => "Viper one two, copy"[..w.End].TrimEnd(',', ' ')));
+        Assert.All(normal.Words.Zip(normal.Words.Skip(1)), pair => Assert.True(pair.First.Start < pair.Second.Start));
+        Assert.True(normal.Words[^1].Start < normal.Length);
         foreach (var fuel in new[] { "four point niner", "three point two", "two point seven" })
         {
             clock.Restart();

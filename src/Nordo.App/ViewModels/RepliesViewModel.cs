@@ -79,6 +79,7 @@ public sealed partial class RepliesViewModel : ObservableObject
 
     private readonly AppController _app;
     private bool _loading;
+    private bool _showedRadios;
 
     public RepliesViewModel(AppController app)
     {
@@ -172,6 +173,26 @@ public sealed partial class RepliesViewModel : ObservableObject
         RefreshStatus();
     }
 
+    /// <summary>NordoBMS transmits by itself, instead of waiting for the pilot to.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WaitsForPilot))]
+    public partial bool PressesKey { get; set; }
+
+    public bool WaitsForPilot
+    {
+        get => !PressesKey;
+        set => PressesKey = !value;
+    }
+
+    partial void OnPressesKeyChanged(bool value)
+    {
+        if (_loading) return;
+        Save(r => r with { PressesKey = value });
+        ShowButtons();
+        Cable.Refresh();
+        RefreshStatus();
+    }
+
     partial void OnVoiceChanged(string value)
     {
         if (!_loading) Save(r => r with { Voice = value == DefaultVoice ? null : value });
@@ -182,8 +203,8 @@ public sealed partial class RepliesViewModel : ObservableObject
         if (!_loading) Save(r => r with { Speed = (int)value });
     }
 
-    /// <summary>BMS has a button for each radio. SimpleRadio talks on whichever is selected there.</summary>
-    public bool ChoosesRadio => !UsesSrs;
+    /// <summary>BMS has a button for each radio. SimpleRadio talks on whichever is selected there, and a pilot who transmits for themselves has already chosen.</summary>
+    public bool ChoosesRadio => !UsesSrs && !(WaitsForPilot && (Edited.VoiceClient == VoiceClient.Ivc || (IsPlaying && _app.Replies?.Held is not null)));
     public bool UsesSrs => Game == Game.Dcs;
 
     [RelayCommand]
@@ -243,7 +264,7 @@ public sealed partial class RepliesViewModel : ObservableObject
         if (await replies.CaptureAsync(PressWithin) is { } button)
         {
             // NordoBMS would answer its own key press.
-            if (UsesSrs && _app.Cable?.KeyFor(button) is { } key && key.Code == _app.Settings.Replies.SrsKey)
+            if (UsesSrs && PressesKey && _app.Cable?.KeyFor(button) is { } key && key.Code == _app.Settings.Replies.SrsKey)
                 Message = $"{button.Name} is SimpleRadio's transmit key. Choose another.";
             else Save(r => r.With(row.Job with { Button = button }));
         }
@@ -294,6 +315,7 @@ public sealed partial class RepliesViewModel : ObservableObject
         Enabled = replies.Enabled;
         Voice = replies.Voice is { } voice && Voices.Contains(voice) ? voice : DefaultVoice;
         Speed = replies.Speed;
+        PressesKey = replies.PressesKey;
         _loading = false;
         Phrases.Clear();
         foreach (var phrase in replies.Phrases.Layers.SelectMany(l => l.Phrases).Select(p => p.Text).Distinct()) Phrases.Add(phrase);
@@ -310,6 +332,7 @@ public sealed partial class RepliesViewModel : ObservableObject
     private void ShowButtons()
     {
         var binds = Edited.Replies.Binds;
+        _showedRadios = ChoosesRadio;
         Buttons.Clear();
         foreach (var action in Enum.GetValues<ReplyAction>().Where(a => ChoosesRadio || a != ReplyAction.MenuVhf)) Buttons.Add(Row(new Bind(new Button("", ""), action)));
         foreach (var bind in binds.Where(b => b.Phrase is not null)) Buttons.Add(Row(bind));
@@ -319,12 +342,12 @@ public sealed partial class RepliesViewModel : ObservableObject
 
     private BindRow Row(Bind job) => new(job.Action switch
     {
-        ReplyAction.MenuUhf when UsesSrs => "Open the menu",
+        ReplyAction.MenuUhf when !ChoosesRadio => "Open the menu",
         ReplyAction.MenuUhf => "Open the menu for UHF",
         ReplyAction.MenuVhf => "Open the menu for VHF",
         ReplyAction.Cancel => "Stop talking, or go back",
         { } direction => $"Menu {direction.ToString().ToLowerInvariant()}",
-        null when UsesSrs => job.Phrase!,
+        null when !ChoosesRadio => job.Phrase!,
         null => $"{job.Radio.ToString().ToUpperInvariant()}: {job.Phrase}",
     }, job, this);
 
@@ -332,6 +355,7 @@ public sealed partial class RepliesViewModel : ObservableObject
     {
         var direct = IsPlaying && _app.Replies?.Sender is OpenFreqAdapter;
         var client = Edited.VoiceClient switch { VoiceClient.Ivc => "IVC", VoiceClient.Srs => "SimpleRadio", _ => "OpenFreq" }; // Not shown for other apps.
+        if (_showedRadios != ChoosesRadio) ShowButtons(); // Another voice client may have connected.
         OnPropertyChanged(nameof(ChoosesRadio));
         OnPropertyChanged(nameof(UsesSrs));
         NeedsCable = !direct;
@@ -340,7 +364,7 @@ public sealed partial class RepliesViewModel : ObservableObject
             _ when !_app.Settings.Replies.Enabled => "Spoken replies are off.",
             _ when direct => "✓ Connected to OpenFreq. Replies are ready.",
             _ when _app.Cable?.Find() is null => "✗ Replies need a virtual audio cable. Set it up below.",
-            _ when UsesSrs && _app.Settings.Replies.SrsKey is null => "✗ NordoBMS needs to know SimpleRadio's transmit key. Set it up below.",
+            _ when UsesSrs && PressesKey && _app.Settings.Replies.SrsKey is null => "✗ NordoBMS needs to know SimpleRadio's transmit key. Set it up below.",
             _ when !IsPlaying => $"✓ Set up for {SelectedGame?.Name}. NordoBMS is set to {Nordo.Core.Setup.Games.NameOf(_app.Settings.Game)} now.",
             _ when _app.Replies?.Connected == true => $"✓ {client} is running. Replies go through the cable.",
             _ => $"Waiting for {client} to start.",

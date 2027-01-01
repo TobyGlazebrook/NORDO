@@ -25,6 +25,9 @@ public sealed record ReplySettings
     /// <summary>SimpleRadio's transmit key, as a DirectInput key code. Null until the pilot says which it is.</summary>
     public int? SrsKey { get; init; }
 
+    /// <summary>NordoBMS transmits as soon as a phrase is chosen. Otherwise it waits for the pilot to, and talks while they do.</summary>
+    public bool PressesKey { get; init; }
+
     public ReplySettings Checked() => this with
     {
         Phrases = (Phrases ?? PhraseSet.Starter).Checked(),

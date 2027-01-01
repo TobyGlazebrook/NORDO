@@ -38,7 +38,8 @@
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:ReplyLine">
             <Border CornerRadius="6" Background="#DD10202E" Padding="12,6" Margin="0,2">
-              <TextBlock Text="{Binding Text}" Foreground="White" FontSize="{Binding $parent[ItemsControl].((vm:OverlayViewModel)DataContext).Settings.FontSize}" />
+              <!-- Underlined as well as coloured, for anyone who can't tell the colours apart. -->
+              <TextBlock Foreground="White" TextWrapping="Wrap" FontSize="{Binding $parent[ItemsControl].((vm:OverlayViewModel)DataContext).Settings.FontSize}" AutomationProperties.Name="{Binding Text}"><Run Text="{Binding Lead, Mode=OneWay}" /><Run Text="{Binding Said, Mode=OneWay}" Foreground="#FFD84D" TextDecorations="Underline" /><Run Text="{Binding Unsaid, Mode=OneWay}" /><Run Text="{Binding Trail, Mode=OneWay}" /></TextBlock>
             </Border>
           </DataTemplate>
         </ItemsControl.ItemTemplate>

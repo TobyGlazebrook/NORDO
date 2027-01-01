@@ -12,6 +12,7 @@
   b { margin-right: .5em; }
   .uhf { color: #56b4e9; } .vhf { color: #e69f00; } .guard { color: #f0e442; } .unknown, .quiet { color: #c8d0d6; }
   .speaker0 { color: #4cd6a8; } .speaker1 { color: #f0a6cf; } .speaker2 { color: #ff8a4c; } .speaker3 { color: #8fa8ff; }
+  .said { color: #ffd84d; text-decoration: underline; }
   .partial { font-style: italic; color: #c8d0d6; }
   .ownCallsign { font-weight: bold; text-decoration: underline; }
   .urgent { font-weight: bold; font-style: normal; background: #fff; color: #8a1c00; padding: 0 .25em; }
@@ -52,13 +53,17 @@
     if (text !== last) {
       last = text;
       lines.replaceChildren(...now.lines.map(call => line(call, now.showRadios)));
-      replies.replaceChildren(...now.replies.map(reply => part("p", reply)));
+      replies.replaceChildren(...now.replies.map(reply => {
+        const shown = part("p", reply.lead);
+        shown.append(part("span", reply.said, "said"), reply.unsaid + reply.trail);
+        return shown;
+      }));
       recording.hidden = !now.isRecording;
       notice.textContent = now.notice || "";
       menu.replaceChildren(...!now.menu ? [] : [part("p", now.menuTitle),
         ...Object.entries(arrows).filter(([way]) => now.menu[way]).map(([way, arrow]) => part("div", arrow + "  " + now.menu[way]))]);
     }
-    setTimeout(refresh, 200);
+    setTimeout(refresh, now.replies.some(reply => reply.said) ? 80 : 200); // Words go by quickly.
   }
   refresh();
 </script>

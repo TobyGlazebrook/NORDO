@@ -44,10 +44,12 @@ public sealed class PushToTalkSender(ITransmitter transmitter, Func<IAudioOutput
 
     public string? RadioLabel(RadioName radio) => transmitter.RadioLabel(radio);
 
-    /// <summary>Away from the caller's thread, because some of it waits for Windows.</summary>
-    public Task<bool> SendAsync(RadioName radio, short[] audio, CancellationToken ct) => Task.Run(() => SendNowAsync(radio, audio, ct), CancellationToken.None);
+    public IHeldSender? Held { get; } = new HeldCableSender(transmitter, cable);
 
-    private async Task<bool> SendNowAsync(RadioName radio, short[] audio, CancellationToken ct)
+    /// <summary>Away from the caller's thread, because some of it waits for Windows.</summary>
+    public Task<bool> SendAsync(RadioName radio, short[] audio, CancellationToken ct, Action? onStart = null) => Task.Run(() => SendNowAsync(radio, audio, ct, onStart), CancellationToken.None);
+
+    private async Task<bool> SendNowAsync(RadioName radio, short[] audio, CancellationToken ct, Action? onStart)
     {
         var output = cable() ?? throw new ReplyRefusedException("There's no virtual audio cable. See the Replies tab.");
         var key = transmitter.Check(radio);
@@ -56,7 +58,7 @@ public sealed class PushToTalkSender(ITransmitter transmitter, Func<IAudioOutput
         ct.ThrowIfCancellationRequested();
 
         var length = TimeSpan.FromSeconds(audio.Length / 48_000.0);
-        try { await HoldAndPlayAsync(radio, key, output, audio, length, ct); }
+        try { await HoldAndPlayAsync(radio, key, output, audio, length, ct, onStart); }
         catch
         {
             await CheckStoppedAsync(radio);
@@ -66,7 +68,7 @@ public sealed class PushToTalkSender(ITransmitter transmitter, Func<IAudioOutput
         return true;
     }
 
-    private async Task HoldAndPlayAsync(RadioName radio, KeyPress key, IAudioOutput output, short[] audio, TimeSpan length, CancellationToken ct)
+    private async Task HoldAndPlayAsync(RadioName radio, KeyPress key, IAudioOutput output, short[] audio, TimeSpan length, CancellationToken ct, Action? onStart)
     {
         try
         {
@@ -74,6 +76,7 @@ public sealed class PushToTalkSender(ITransmitter transmitter, Func<IAudioOutput
             if (!await TransmittingAsync(radio, ct))
                 throw new ReplyRefusedException($"{transmitter.Name} didn't start transmitting on {transmitter.RadioText(radio)}. {transmitter.Advice}");
             await WhileTransmittingAsync(stop => Task.Delay(Before, stop), radio, ct);
+            onStart?.Invoke();
             await WhileTransmittingAsync(stop => output.PlayAsync(audio, stop), radio, ct);
             await WhileTransmittingAsync(stop => Task.Delay(After, stop), radio, ct);
         }

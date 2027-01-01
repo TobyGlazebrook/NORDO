@@ -4,7 +4,7 @@
 
 - caption each speaker separately, with their name, even when people talk over each other on one radio
 - say when a cockpit radio is switched off
-- send a spoken reply without a virtual audio cable or a pressed key.
+- send a spoken reply without a virtual audio cable, either while you hold your own transmit key or by itself.
 
 It hasn't been offered to OpenFreq's maintainers, and it isn't endorsed by them. NordoBMS also works with the ordinary OpenFreq client, without names.
 
@@ -29,7 +29,8 @@ The link also works in OpenFreq's Linux client, which has no BMS radios to repor
 - It's a named pipe, `OpenFreq.Companion`, that only the same Windows user can open. Nothing is opened on the network.
 - OpenFreq sends each call's sound before radio effects. Calls too weak to hear aren't sent. With the squelch closed, that's anything the squelch would hide. With it open, calls are sent until the noise is louder than the speech.
 - A slow or stuck companion app never holds up OpenFreq: old messages are dropped.
-- A reply is refused if the pilot is already transmitting. If the pilot starts to talk during a reply, the reply stops and they carry on. If NordoBMS closes or crashes mid-reply, OpenFreq lets go of the radio.
+- OpenFreq says when the pilot starts and stops transmitting. A reply can then take the microphone's place until it ends or they let go. OpenFreq won't transmit without a microphone, even a silent one, so a PC with none needs replies that NordoBMS sends by itself.
+- A reply that NordoBMS sends by itself is refused if the pilot is already transmitting. If the pilot starts to talk during a reply, the reply stops and they carry on. If NordoBMS closes or crashes mid-reply, OpenFreq lets go of the radio.
 - The message format is described at the top of `CompanionService.cs` in the patch.
 
 The patch changes OpenFreq's files, so it's under OpenFreq's licence, MPL-2.0.
