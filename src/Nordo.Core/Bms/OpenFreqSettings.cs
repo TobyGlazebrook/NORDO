@@ -11,6 +11,9 @@ namespace Nordo.Core.Bms;
 public static class OpenFreqSettings
 {
     public const string ProcessName = "OpenFreq.Client";
+
+    /// <summary>How to add the link that NordoBMS uses.</summary>
+    public const string LinkPage = "https://github.com/TobyGlazebrook/NORDO/blob/main/integrations/openfreq/README.md";
     private const string FileName = "OpenFreq.Client.json";
 
     // OpenFreq pans from -100 to 100. At 80 the other ear is already 16 dB quieter, which is plenty.

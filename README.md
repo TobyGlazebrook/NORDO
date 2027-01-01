@@ -1,8 +1,13 @@
 # NordoBMS
 
-NordoBMS puts captions for human radio calls on top of Falcon BMS, for deaf and hard-of-hearing pilots. It works with IVC, the voice client that comes with BMS. It also works with OpenFreq, and shows who is talking if you use [a modified OpenFreq](integrations/openfreq/README.md).
+NordoBMS puts captions for human radio calls on top of Falcon BMS, for deaf and hard-of-hearing pilots. It works with both of BMS's voice clients:
 
-It can also speak for you: press a button, choose a phrase, and it says it on the radio. With IVC or ordinary OpenFreq this needs a virtual audio cable, such as the free [VB-CABLE](https://vb-audio.com/Cable/), and setup walks you through it. The modified OpenFreq needs no cable.
+- **OpenFreq with the NordoBMS link (recommended).** Captions show who is talking, even when people talk over each other, and NordoBMS can speak for you without a virtual audio cable. Ordinary OpenFreq doesn't have the link yet, so for now you [build your own copy](integrations/openfreq/README.md), which takes some technical know-how. Ordinary OpenFreq works too, without names.
+- **IVC**, the client that comes with BMS. Captions show which radio each call is on, but not who is talking.
+
+Your squadron's server decides which one you can use.
+
+It can also speak for you: press a button, choose a phrase, and it says it on the radio. With IVC or ordinary OpenFreq this needs a virtual audio cable, such as the free [VB-CABLE](https://vb-audio.com/Cable/), and setup walks you through it. OpenFreq with the NordoBMS link needs no cable.
 
 **This is a trial.** Captions can be wrong, including bearings, altitudes and callsigns, and some calls may be missed. It hasn't been tested in a real mission yet. Don't rely on it alone.
 
@@ -12,7 +17,9 @@ It can also speak for you: press a button, choose a phrase, and it says it on th
 
 NordoBMS can also speak your replies through SimpleRadio. It needs a virtual audio cable such as VB-CABLE, chosen as SimpleRadio's microphone, and a keyboard key for SimpleRadio's Push To Talk. The Replies tab can set that key to F13 for you. Replies go out on the radio you've selected in SimpleRadio.
 
-**Anything else:** NordoBMS can also caption another voice app, such as Discord or TeamSpeak. Choose **Another voice app** in setup. It shows captions only: it can't show who is talking or which radio a call is on, and it can't speak for you. It hasn't been tested with a real conversation yet, and it was tuned for short radio calls in English, so expect more mistakes in casual chat.
+**More than one game:** tick each game you play in setup. NordoBMS changes to each one when you start it, and says so on the overlay when it's ready. Each game keeps its own callsigns, reply buttons, transmit key and overlay position.
+
+**Anything else:** NordoBMS can also caption another voice app, such as Discord or TeamSpeak. Tick **Other games** in setup. It shows captions only: it can't show who is talking or which radio a call is on, and it can't speak for you. It hasn't been tested with a real conversation yet, and it was tuned for short radio calls in English, so expect more mistakes in casual chat.
 
 Some games let you choose which sound device voice chat plays to. If yours does, choose **A sound device** in setup instead, which keeps the game's other sound out of the captions:
 

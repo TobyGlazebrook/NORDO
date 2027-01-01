@@ -101,7 +101,10 @@ internal sealed class CaptionSession(Settings settings, ModelStore models, Log l
         // A device stops by itself when it goes away.
         if (processId is { } watched) _ = Task.Run(() => WatchAsync(watched, briefingTime, stop), CancellationToken.None);
 
-        Report(SessionState.Listening, $"Listening to {settings.ClientName}.", layoutProblem);
+        var listening = adapter is OpenFreqAdapter ? "Connected to OpenFreq's NordoBMS link. Captions show who is talking."
+            : settings.VoiceClient == VoiceClient.OpenFreq ? "Listening to OpenFreq without the NordoBMS link, so captions can't show who is talking."
+            : $"Listening to {settings.ClientName}.";
+        Report(SessionState.Listening, listening, layoutProblem);
         var last = layoutProblem;
         var recorded = new Dictionary<RadioName, CockpitRadio>();
         void Check(IReadOnlyList<CockpitRadio> radios)
@@ -116,7 +119,7 @@ internal sealed class CaptionSession(Settings settings, ModelStore models, Log l
             var problem = CockpitRadio.Problem(radios) ?? layoutProblem;
             if (problem == last) return;
             last = problem;
-            Report(SessionState.Listening, $"Listening to {settings.ClientName}.", problem);
+            Report(SessionState.Listening, listening, problem);
         }
         // The modified OpenFreq says which radios are on. For ordinary clients, ask BMS.
         if (adapter is OpenFreqAdapter openFreq)

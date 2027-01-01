@@ -26,8 +26,9 @@ public sealed partial class MainViewModel : ObservableObject
         Recorder = new RecorderViewModel(app);
         app.StatusChanged += RefreshStatus;
         app.BriefingChanged += RefreshBriefing;
+        app.GameChanged += RefreshGame;
         if (!app.Settings.SetupComplete) RunSetup();
-        RefreshStatus();
+        RefreshGame();
         RefreshBriefing();
     }
 
@@ -45,9 +46,47 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>False when listening to another voice app, which hides what only works with BMS.</summary>
     public bool UsesBms => _app.Settings.UsesBms;
-    public bool CanReply => _app.Settings.CanReply;
+    public bool CanReply => _app.Settings.Games.Any(g => g != Game.Other);
     public bool UsesSrs => _app.Settings.VoiceClient == VoiceClient.Srs;
     public bool UsesOther => !UsesBms && !UsesSrs;
+
+    public bool ChoosesGame => _app.Settings.Games.Count > 1;
+
+    [ObservableProperty]
+    public partial IReadOnlyList<GameChoice> GameChoices { get; private set; } = [];
+
+    [ObservableProperty]
+    public partial GameChoice? ChosenGame { get; set; }
+
+    // The list picks something itself when it's replaced, which isn't the pilot choosing.
+    private bool _refreshing;
+
+    partial void OnChosenGameChanged(GameChoice? value)
+    {
+        if (!_refreshing && value is not null && value.Game != _app.Chosen) _ = _app.ChooseAsync(value.Game);
+    }
+
+    partial void OnWizardChanged(WizardViewModel? value) => _app.IsSettingUp = value is not null;
+
+    private void RefreshGame()
+    {
+        var games = _app.Settings.Games;
+        if (_app.Chosen is { } gone && !games.Contains(gone)) _ = _app.ChooseAsync(null);
+        var choices = new List<GameChoice> { new(null, $"Follow the game I'm playing (now {Games.NameOf(_app.Settings.Game)})") };
+        choices.AddRange(games.Select(g => new GameChoice(g, $"Always {Games.NameOf(g)}, until NordoBMS restarts")));
+        _refreshing = true;
+        GameChoices = choices;
+        ChosenGame = choices.First(c => c.Game == _app.Chosen);
+        _refreshing = false;
+        OnPropertyChanged(nameof(ChoosesGame));
+        OnPropertyChanged(nameof(UsesBms));
+        OnPropertyChanged(nameof(UsesSrs));
+        OnPropertyChanged(nameof(CanReply));
+        OnPropertyChanged(nameof(UsesOther));
+        Settings.Follow();
+        Replies.Follow();
+        RefreshStatus();
+    }
 
     [ObservableProperty]
     public partial string StatusTitle { get; set; } = "";
@@ -120,14 +159,10 @@ public sealed partial class MainViewModel : ObservableObject
     private void FinishSetup()
     {
         Wizard = null;
-        OnPropertyChanged(nameof(UsesBms));
-        OnPropertyChanged(nameof(UsesSrs));
-        OnPropertyChanged(nameof(CanReply));
-        OnPropertyChanged(nameof(UsesOther));
-        Settings.Reload();
-        Replies.Reload();
         if (!_app.IsRunning) _app.Start();
-        RefreshStatus();
+        Settings.ShowGames();
+        Replies.Reload();
+        RefreshGame();
     }
 
     private void RefreshBriefing()
@@ -161,7 +196,9 @@ public sealed partial class MainViewModel : ObservableObject
             SessionState.Failed => "Captions have stopped",
             _ => "Captions are off",
         };
-        StatusDetail = status.Message;
+        StatusDetail = status.State == SessionState.WaitingForClient && ChoosesGame && _app.Chosen is null
+            ? $"{status.Message} If you start another of your games, NordoBMS changes to it."
+            : status.Message;
         Warning = status.Warning;
         IsListening = status.State == SessionState.Listening;
         IsFailed = status.State == SessionState.Failed;

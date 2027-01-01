@@ -14,6 +14,11 @@ public sealed record FilledPhrase(string Shown, string Spoken, IReadOnlyList<str
 /// <summary>Turns a phrase with placeholders into a finished sentence.</summary>
 public static partial class PhraseText
 {
+    private static readonly string[] FromJet = ["fuel", "heading", "angels", "bullseye"];
+
+    /// <summary>Whether it needs something that only BMS says about the jet.</summary>
+    public static bool NeedsJet(string text) => Placeholder().Matches(text).Any(m => FromJet.Contains(m.Groups[1].Value));
+
     private static readonly string[] Digits = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "niner"];
 
     /// <summary>Placeholders the pilot fills in from the menu, and how many digits each has.</summary>

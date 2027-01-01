@@ -28,10 +28,13 @@ public sealed record ReplySettings
     public ReplySettings Checked() => this with
     {
         Phrases = (Phrases ?? PhraseSet.Starter).Checked(),
-        Binds = (Binds ?? []).Where(b => b?.Button?.Id is { Length: > 0 } && (b.Action is not null || b.Phrase is not null)).DistinctBy(b => b.Button.Id).ToList(),
+        Binds = Checked(Binds),
         Speed = Math.Clamp(Speed, -10, 10),
         SrsKey = SrsKey is > 0 and <= 0xFF ? SrsKey : null,
     };
+
+    internal static IReadOnlyList<Bind> Checked(IReadOnlyList<Bind>? binds) =>
+        (binds ?? []).Where(b => b?.Button?.Id is { Length: > 0 } && (b.Action is not null || b.Phrase is not null)).DistinctBy(b => b.Button.Id).ToList();
 
     /// <summary>Gives the button this job. It stops doing anything else, and the job's old button stops doing it.</summary>
     public ReplySettings With(Bind bind) => this with { Binds = [.. Without(bind).Binds.Where(b => b.Button.Id != bind.Button.Id), bind] };

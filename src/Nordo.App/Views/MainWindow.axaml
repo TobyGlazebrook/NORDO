@@ -20,6 +20,12 @@
             <Border Classes="warning" IsVisible="{Binding Warning, Converter={x:Static ObjectConverters.IsNotNull}}">
               <TextBlock Text="{Binding Warning}" />
             </Border>
+            <StackPanel Spacing="6" IsVisible="{Binding ChoosesGame}">
+              <TextBlock Text="Game" />
+              <ComboBox ItemsSource="{Binding GameChoices}" SelectedItem="{Binding ChosenGame}" MinWidth="300" AutomationProperties.Name="Game">
+                <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:GameChoice"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
             <WrapPanel ItemSpacing="10" LineSpacing="10">
               <Button Classes="accent" Content="{Binding ToggleText}" Command="{Binding ToggleCommand}" />
               <Button Content="{Binding MoveText}" Command="{Binding MoveOverlayCommand}" />
@@ -79,6 +85,10 @@
             <v:LabelledSlider Label="Most captions at once" Value="{Binding MaxLines}" Minimum="1" Maximum="12" />
 
             <TextBlock Classes="heading" Text="Callsigns" />
+            <TabStrip ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}" IsVisible="{Binding ChoosesGame}" AutomationProperties.Name="Game to change settings for">
+              <TabStrip.ItemTemplate><DataTemplate x:DataType="vm:GameTab"><TextBlock Text="{Binding Name}" FontSize="18" /></DataTemplate></TabStrip.ItemTemplate>
+            </TabStrip>
+            <TextBlock Classes="note" IsVisible="{Binding ChoosesGame}" Text="Your callsign and the other callsigns belong to the game chosen here. Everything else on this tab is the same in every game." />
             <CheckBox IsVisible="{Binding UsesBms}" IsChecked="{Binding UseBriefing}" Content="Use the callsigns in my printed BMS briefing" />
             <TextBlock Text="Your callsign" />
             <TextBox Text="{Binding OwnCallsign}" PlaceholderText="{Binding OwnCallsignHint}" AutomationProperties.Name="Your callsign" />

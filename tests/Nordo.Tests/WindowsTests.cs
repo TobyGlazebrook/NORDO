@@ -257,7 +257,7 @@ public class WindowsTests(ITestOutputHelper output)
         var bms = new FakeBms("a.key");
         using var ivc = FakeIvc.Start(folder);
         SessionStatus? status = null;
-        var session = new CaptionSession(new Settings(), models, new Log(Path.Combine(folder, "nordo.log")), memory: bms.Memory);
+        var session = new CaptionSession(new Settings { VoiceClient = VoiceClient.Ivc }, models, new Log(Path.Combine(folder, "nordo.log")), memory: bms.Memory);
         session.StatusChanged += s => status = s;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Stop);
         var running = session.RunAsync(stop.Token);

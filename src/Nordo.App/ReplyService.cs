@@ -31,7 +31,7 @@ public sealed class ReplyService : IDisposable
         _voice = voice;
         _memory = memory ?? BmsMemory.Windows;
         _speech = new SpeechCache(voice);
-        _menu = new ReplyMenu(() => app.Settings.Replies.Phrases, Value);
+        _menu = new ReplyMenu(() => app.Settings.Replies.Phrases, Value, canSay: p => app.Settings.UsesBms || !PhraseText.NeedsJet(p.Text));
         _menu.Changed += view => app.Overlay.Menu = view is null ? null : view with { Radio = On(view.Radio), RadioLabel = _sender?.RadioLabel(On(view.Radio)) };
         _menu.Chosen += request => Send(request.Radio, request.Text, request.Urgent, request.Picked);
         _queue = new ReplyQueue(text => _speech.Get(text), () => _sender, update =>

@@ -83,12 +83,51 @@ public sealed partial class RepliesViewModel : ObservableObject
     public RepliesViewModel(AppController app)
     {
         _app = app;
+        ShowGames();
         Voices = [DefaultVoice, .. WindowsVoice.Installed()];
-        Cable = new CableSetupViewModel(app);
+        Cable = new CableSetupViewModel(app, game => game == Game);
         Cable.Changed += RefreshStatus;
         Load();
         app.StatusChanged += RefreshStatus;
         if (app.Replies is { } replies) replies.ConnectedChanged += RefreshStatus;
+        RefreshStatus();
+    }
+
+    /// <summary>The games that NordoBMS can talk in.</summary>
+    public ObservableCollection<GameTab> Games { get; } = [];
+    public bool ChoosesGame => Games.Count > 1;
+
+    /// <summary>Whose buttons and keys are shown, which needn't be the game being played.</summary>
+    [ObservableProperty]
+    public partial GameTab? SelectedGame { get; set; }
+
+    private Game Game => SelectedGame?.Game ?? _app.Settings.Game;
+    private bool IsPlaying => Game == _app.Settings.Game;
+    private Settings Edited => _app.Settings.For(Game);
+
+    private void ShowGames()
+    {
+        var loading = _loading;
+        _loading = true;
+        Games.Clear();
+        foreach (var game in _app.Settings.Games.Where(g => g != Game.Other)) Games.Add(new GameTab(game));
+        SelectedGame = Games.FirstOrDefault(g => g.Game == _app.Settings.Game) ?? Games.FirstOrDefault();
+        OnPropertyChanged(nameof(ChoosesGame));
+        _loading = loading;
+    }
+
+    /// <summary>Changes to the game now being played, without losing any phrases being edited.</summary>
+    public void Follow()
+    {
+        SelectedGame = Games.FirstOrDefault(g => g.Game == _app.Settings.Game) ?? SelectedGame;
+        RefreshStatus();
+    }
+
+    partial void OnSelectedGameChanged(GameTab? value)
+    {
+        if (_loading || value is null) return;
+        ShowButtons();
+        Cable.Refresh();
         RefreshStatus();
     }
 
@@ -145,7 +184,7 @@ public sealed partial class RepliesViewModel : ObservableObject
 
     /// <summary>BMS has a button for each radio. SimpleRadio talks on whichever is selected there.</summary>
     public bool ChoosesRadio => !UsesSrs;
-    public bool UsesSrs => _app.Settings.VoiceClient == VoiceClient.Srs;
+    public bool UsesSrs => Game == Game.Dcs;
 
     [RelayCommand]
     private void SendUhf() => Send(RadioName.Uhf);
@@ -228,15 +267,21 @@ public sealed partial class RepliesViewModel : ObservableObject
     private void Send(RadioName radio)
     {
         if (string.IsNullOrWhiteSpace(Typed)) return;
+        if (!IsPlaying)
+        {
+            Message = $"NordoBMS is set to {Nordo.Core.Setup.Games.NameOf(_app.Settings.Game)} now, so this can't be said in {SelectedGame?.Name}.";
+            return;
+        }
         _app.Replies?.Send(radio, Typed.Trim(), urgent: false);
         Typed = "";
     }
 
-    private void Save(Func<ReplySettings, ReplySettings> change) => _app.Update(s => s with { Replies = change(s.Replies) });
+    private void Save(Func<ReplySettings, ReplySettings> change) => _app.Update(Game, s => s with { Replies = change(s.Replies) });
 
     /// <summary>Setup can change these settings too.</summary>
     public void Reload()
     {
+        ShowGames();
         Load();
         Cable.Refresh();
         RefreshStatus();
@@ -264,7 +309,7 @@ public sealed partial class RepliesViewModel : ObservableObject
 
     private void ShowButtons()
     {
-        var binds = _app.Settings.Replies.Binds;
+        var binds = Edited.Replies.Binds;
         Buttons.Clear();
         foreach (var action in Enum.GetValues<ReplyAction>().Where(a => ChoosesRadio || a != ReplyAction.MenuVhf)) Buttons.Add(Row(new Bind(new Button("", ""), action)));
         foreach (var bind in binds.Where(b => b.Phrase is not null)) Buttons.Add(Row(bind));
@@ -285,8 +330,8 @@ public sealed partial class RepliesViewModel : ObservableObject
 
     private void RefreshStatus()
     {
-        var direct = _app.Replies?.Sender is OpenFreqAdapter;
-        var client = _app.Settings.VoiceClient switch { VoiceClient.Ivc => "IVC", VoiceClient.Srs => "SimpleRadio", _ => "OpenFreq" }; // Not shown for other apps.
+        var direct = IsPlaying && _app.Replies?.Sender is OpenFreqAdapter;
+        var client = Edited.VoiceClient switch { VoiceClient.Ivc => "IVC", VoiceClient.Srs => "SimpleRadio", _ => "OpenFreq" }; // Not shown for other apps.
         OnPropertyChanged(nameof(ChoosesRadio));
         OnPropertyChanged(nameof(UsesSrs));
         NeedsCable = !direct;
@@ -296,6 +341,7 @@ public sealed partial class RepliesViewModel : ObservableObject
             _ when direct => "✓ Connected to OpenFreq. Replies are ready.",
             _ when _app.Cable?.Find() is null => "✗ Replies need a virtual audio cable. Set it up below.",
             _ when UsesSrs && _app.Settings.Replies.SrsKey is null => "✗ NordoBMS needs to know SimpleRadio's transmit key. Set it up below.",
+            _ when !IsPlaying => $"✓ Set up for {SelectedGame?.Name}. NordoBMS is set to {Nordo.Core.Setup.Games.NameOf(_app.Settings.Game)} now.",
             _ when _app.Replies?.Connected == true => $"✓ {client} is running. Replies go through the cable.",
             _ => $"Waiting for {client} to start.",
         };

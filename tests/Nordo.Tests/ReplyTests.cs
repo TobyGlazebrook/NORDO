@@ -202,6 +202,21 @@ public class ReplyTests
         public short[] Render(string text) => throw new InvalidOperationException("No voice is installed.");
     }
 
+    [Fact]
+    public void A_phrase_this_game_cannot_say_leaves_a_gap()
+    {
+        var phrases = new PhraseSet([new("Flight", [new("Two"), new("fuel {fuel}"), new("R T B")]), new("Jet", [new("angels {angels}")])]);
+        var menu = new ReplyMenu(() => phrases, _ => null, canSay: p => !PhraseText.NeedsJet(p.Text));
+        MenuView? view = null;
+        menu.Changed += v => view = v;
+        menu.Press(ReplyAction.MenuUhf);
+        Assert.Equal(("Flight", null), (view!.Up, view.Right));
+        menu.Press(ReplyAction.Up);
+        Assert.Equal(("Two", null, "R T B"), (view.Up, view.Right, view.Down));
+        menu.Press(ReplyAction.Right);
+        Assert.NotNull(view); // Nothing happens.
+    }
+
     private sealed class Sender : IReplySender
     {
         private int _now;

@@ -12,7 +12,9 @@ Captions game radio voice for deaf and hard-of-hearing players, and speaks their
 - `src/Nordo.Core/Recording/TestRecorder.cs` saves a test flight when the pilot asks: sound, captions and timings. `tools/Nordo.Replay` scores a recording and captions it again with the current code. Recordings hold real voices, so never commit one.
 - `VoiceClient.Other` listens to any app the user picks (`src/Nordo.Core/Setup/VoiceApp.cs`), and `VoiceClient.Device` to everything played to one sound device (`Audio/DeviceLoopback.cs`). Both give captions only. Use `Settings.UsesBms`, `BriefingInUse` and `RepliesInUse` rather than checking the client.
 - `VoiceClient.Srs` is DCS's SimpleRadio. `SrsAdapter` takes the words from its sound, and the radio and speaker from `SrsFeed`, which reads what SRS sends to cockpit panels on UDP port 7082. SRS is GPL, so never copy its code. Replaying its recordings (`tools/Nordo.Replay`) doesn't label the radios. `tests/Nordo.Tests/FakeSrs.cs` pretends to be SRS.
+- Pilots can play several games (`src/Nordo.Core/Setup/Games.cs`). `Settings` always describes the game being played, and the others wait in `Settings.OtherGames` until `Settings.For(game)` brings them back. To change one game's settings, use `AppController.Update(game, …)`. `GameFollower` decides when to change, and `AppController.PlayAsync` does it. Anything new that holds names must be left out of `Settings.ForDiagnostics`.
 - `src/Nordo.Core/Bms/BmsMemory.cs` reads BMS's shared memory and never writes to it. `tests/Nordo.Tests/FakeBms.cs` pretends to be BMS.
+- OpenFreq with our link is the recommended client for BMS, and the default for new pilots. IVC comes second.
 - `integrations/openfreq` holds a patch for OpenFreq's client (named pipe, per-speaker audio, replies), a build script, and how the link works. `OpenFreqAdapter` is this side of it. Never contact OpenFreq's maintainers or open a pull request there unless asked.
 
 ## Commands

@@ -20,16 +20,21 @@ public sealed partial class CableSetupViewModel : ObservableObject
     private readonly AppController _app;
     private bool _loading;
 
-    public CableSetupViewModel(AppController app)
+    private readonly Func<Game, bool> _shows;
+
+    /// <param name="shows">Which games to set up.</param>
+    public CableSetupViewModel(AppController app, Func<Game, bool> shows)
     {
         _app = app;
+        _shows = shows;
         Refresh();
     }
 
-    public bool IsIvc => _app.Settings.VoiceClient == VoiceClient.Ivc;
-    public bool IsOpenFreq => _app.Settings.VoiceClient == VoiceClient.OpenFreq;
-    public bool IsSrs => _app.Settings.VoiceClient == VoiceClient.Srs;
-    public bool IsBms => _app.Settings.UsesBms;
+    public bool IsIvc => IsBms && _app.Settings.For(Game.Bms).VoiceClient == VoiceClient.Ivc;
+    public bool IsOpenFreq => IsBms && !IsIvc;
+    public bool IsSrs => _shows(Game.Dcs);
+    public bool IsBms => _shows(Game.Bms);
+    public string SrsHeading => $"{(IsBms ? 4 : 3)}. SimpleRadio's transmit key";
 
     /// <summary>Raised when what replies need may have changed.</summary>
     public event Action? Changed;
@@ -97,7 +102,7 @@ public sealed partial class CableSetupViewModel : ObservableObject
             { Microphone: null } => $"✗ Found {cable.Value.Playback}, but its microphone end is missing or turned off.",
             _ => $"✓ Found {cable.Value.Playback}.",
         };
-        OpenFreqAdvice = Microphone is null ? "" : $"The modified OpenFreq needs none of this. For ordinary OpenFreq, open its settings and choose \"{Microphone}\" as the microphone.";
+        OpenFreqAdvice = Microphone is null ? "" : $"For ordinary OpenFreq, open its settings and choose \"{Microphone}\" as the microphone.";
         IvcMessage = IvcFile is { } file && Microphone is { } microphone && MicrophoneIn(file) == microphone
             ? "✓ IVC is set to use the cable."
             : "";
@@ -107,6 +112,7 @@ public sealed partial class CableSetupViewModel : ObservableObject
         OnPropertyChanged(nameof(IsOpenFreq));
         OnPropertyChanged(nameof(IsSrs));
         OnPropertyChanged(nameof(IsBms));
+        OnPropertyChanged(nameof(SrsHeading));
         SrsAdvice = $"In SimpleRadio, choose {(Microphone is null ? "the cable" : $"\"{Microphone}\"")} as the microphone. It won't hear your own microphone until you change it back.";
         if (!IsSettingKey) ShowSrsKey();
         Changed?.Invoke();
@@ -164,7 +170,7 @@ public sealed partial class CableSetupViewModel : ObservableObject
     /// <summary>Long enough to find the button in SimpleRadio. Tests don't wait.</summary>
     internal int SecondsToSwitch { get; init; } = 10;
 
-    private bool IsReplyButton(CableService service, KeyPress key) => _app.Settings.Replies.Binds.Any(b => service.KeyFor(b.Button) == key);
+    private bool IsReplyButton(CableService service, KeyPress key) => _app.Settings.For(Game.Dcs).Replies.Binds.Any(b => service.KeyFor(b.Button) == key);
 
     private void SaveSrsKey(KeyPress key)
     {

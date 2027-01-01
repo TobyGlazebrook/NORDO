@@ -6,7 +6,7 @@
 
 NordoBMS is a Windows companion app that lets a deaf or hard-of-hearing pilot take part in Falcon BMS voice comms. It captions human radio calls on an overlay, and speaks the pilot’s replies on UHF or VHF from a button press. Each half works alone: a mute player who can hear needs only the replies, and a deaf player who speaks needs only the captions. The name comes from NORDO, aviation shorthand for an aircraft with no radio.
 
-It supports both voice clients in use: stock IVC, and OpenFreq, the open-source replacement. BMS already subtitles AI and ATC calls, so this app covers human voice only.
+It supports both voice clients in use: OpenFreq, the open-source replacement, and stock IVC. OpenFreq with the companion link is the recommended one, because it gives speaker names, separate sound for each speaker, and replies without a cable or key. BMS already subtitles AI and ATC calls, so this app covers human voice only.
 
 **Goals**
 
@@ -147,6 +147,21 @@ flowchart TD
   R --> I
 ```
 
+### More than one game
+
+Some pilots fly both BMS and DCS, so setup asks for every game they play. NordoBMS follows whichever is running:
+
+- A running game counts for more than a running voice app, because SimpleRadio is often left open after a flight.
+- If two games are equally likely, the one in front wins. Otherwise NordoBMS stays where it is.
+- It must see the same answer twice, about two seconds apart, before it changes. It never changes during setup or while the overlay is being moved.
+- The pilot can pick a game by hand. That lasts until NordoBMS restarts, so it can't be forgotten.
+
+The overlay says when captions are ready and for which game. It also says when a game has been running for about 30 seconds without its voice app, because a deaf pilot can't hear that calls are being missed.
+
+Each game has its own voice app, callsigns, reply buttons and overlay position. Text size, highlighted words, phrases and the reply voice are shared. Phrases that DCS can't send, because they need values from the jet, leave a gap in the menu so that every other phrase keeps its direction.
+
+### Other voice apps
+
 The generic adapter also captions any other voice app the user picks, such as Discord, for other games. That gives captions only: there are no radio labels, speakers, briefing or spoken replies, and setup skips those steps. Apps that run as several processes with one name are captured from the one that started first, which includes the rest. Voice chat built into a game can be chosen too, but the game's own sound comes with it. If the game can play voice chat to a device of its own, listening to that device (`VoiceClient.Device`) keeps the rest of the game out. It works like any other voice app otherwise, and waits if the device is unplugged. Device names stay out of the log and diagnostics, because they can hold their owner's name.
 
 SimpleRadio (SRS), for DCS World, has an adapter of its own (`SrsAdapter`). The words come from the client's sound, as with the generic adapter. The radio, frequency and speaker come from the JSON that SRS sends to UDP port 7082 on the same PC about five times a second, for cockpit panels. Versions up to 2.5.0 and from 2.5.100 use different shapes, and both are read. SRS plays everyone together, so overlapping calls are garbled, and a call that two people shared much of is left without a name or radio.
@@ -250,7 +265,7 @@ Captions need no driver, so a captions-only setup is one installer and a short w
 **Setup wizard**
 
 1. **Find BMS.** Detect the install, theatre and version, and ask only if detection fails.
-2. **Choose the voice client.** Detect IVC or OpenFreq, show what each supports, and let the user switch later.
+2. **Choose the voice client.** Suggest OpenFreq first and IVC second, show what each supports, and let the user switch later. Say plainly that ordinary OpenFreq lacks the link, and how to add it.
 3. **Prepare the client.** For IVC, back up `IVC Client.ini`, show the proposed changes, then apply them on approval.
 4. **Choose a speech model.** Run a short benchmark and recommend the best model the PC can run alongside BMS.
 5. **Set up the overlay.** Position and size it using sample captions.

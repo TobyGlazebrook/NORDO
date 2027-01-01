@@ -9,6 +9,8 @@
   <StackPanel Spacing="10">
     <TextBlock Text="NordoBMS talks by holding the transmit key and playing the reply into a virtual audio cable, which your voice client uses as its microphone." />
 
+    <TextBlock IsVisible="{Binding IsOpenFreq}" FontWeight="SemiBold" Text="OpenFreq with the NordoBMS link needs none of this for BMS. These steps are for ordinary OpenFreq." />
+
     <TextBlock Classes="heading" Text="1. The cable" />
     <TextBlock Text="{Binding CableStatus}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
     <TextBlock Classes="note" Text="VB-CABLE is free, and its makers accept donations. After installing it, restart your PC." />
@@ -40,7 +42,7 @@
       <TextBlock Classes="note" Text="These come from the key file that BMS is using. BMS must be the window in front when you reply." />
     </StackPanel>
     <StackPanel Spacing="10" IsVisible="{Binding IsSrs}">
-      <TextBlock Classes="heading" Text="3. SimpleRadio's transmit key" />
+      <TextBlock Classes="heading" Text="{Binding SrsHeading}" />
       <TextBlock Text="SimpleRadio needs a keyboard key for Push To Talk. F13 is a good choice, because it isn't on most keyboards. NordoBMS can press it while SimpleRadio is waiting for a key." />
       <WrapPanel ItemSpacing="10" LineSpacing="10">
         <Button Content="Set F13 for me" Command="{Binding SetSpareKeyCommand}" />
