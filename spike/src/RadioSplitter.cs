@@ -8,6 +8,7 @@ namespace Nordo.Spike;
 
 internal enum Radio { Uhf, Vhf, Centre }
 
+/// <param name="Audio">Includes a short lead-in from before <paramref name="Start"/>.</param>
 /// <param name="Separation">Level difference between the two ears in dB. Small means the radios are not separated.</param>
 internal sealed record Call(Radio Radio, float[] Audio, double Start, double End, double Separation, double WaitedMs)
 {
@@ -22,6 +23,8 @@ internal sealed class RadioSplitter : IDisposable
 {
     private const int Rate = 16_000;
     private const int HistorySeconds = 60;
+    // Speech is often detected late, which cuts off the callsign, so each call starts this much earlier.
+    private const int LeadIn = Rate / 2;
 
     // Above this left/right similarity, both ears carry the same call rather than two separate ones.
     private const double SameCall = 0.6;
@@ -102,7 +105,10 @@ internal sealed class RadioSplitter : IDisposable
             }
 
             var end = start + segment.Samples.Length;
-            _onCall(new Call(radio, segment.Samples, start / (double)Rate, end / (double)Rate,
+            // Stop at the previous call, so its last words aren't captioned twice.
+            var from = Math.Max(start - LeadIn, own.LastEnd);
+            own.LastEnd = end;
+            _onCall(new Call(radio, own.Read(from, (int)(end - from)), start / (double)Rate, end / (double)Rate,
                 Math.Abs(separation), (own.Total - end) * 1000.0 / Rate));
         }
     }
@@ -152,6 +158,7 @@ internal sealed class RadioSplitter : IDisposable
 
         public VoiceActivityDetector Vad { get; }
         public long Total { get; private set; }
+        public long LastEnd { get; set; }
 
         public void Accept(ReadOnlySpan<short> stereo, int channel)
         {
