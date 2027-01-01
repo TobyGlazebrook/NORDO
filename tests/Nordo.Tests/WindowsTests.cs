@@ -139,8 +139,15 @@ public class WindowsTests(ITestOutputHelper output)
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
         if (!OperatingSystem.IsWindows()) return; // For the compiler.
-        // F13, Home and the right Ctrl key, as Windows numbers them and as DirectInput does.
-        Assert.Equal([0x64, 0xC7, 0x9D, 0x1E], new[] { 0x7C, 0x24, 0xA3, 0x41 }.Select(k => WindowsKeys.For(new Button($"key:{k}", ""))!.Value.Code));
+        // As Windows numbers them, and as DirectInput does.
+        foreach (var (windows, expected) in new[]
+        {
+            (0x7C, Key.F13), (0x41, Key.A), (0x24, Key.Home), (0x21, Key.PageUp), (0x22, Key.PageDown), (0x23, Key.End), (0x2D, Key.Insert), (0x2E, Key.Delete),
+            (0x25, Key.Left), (0x26, Key.Up), (0x27, Key.Right), (0x28, Key.Down), (0xA0, Key.LeftShift), (0xA1, Key.RightShift), (0xA2, Key.LeftControl),
+            (0xA3, Key.RightControl), (0xA4, Key.LeftAlt), (0xA5, Key.RightAlt), (0x61, Key.NumberPad1), (0x6A, Key.Multiply), (0x6F, Key.Divide), (0x20, Key.Space),
+        })
+            Assert.Equal((expected, (int)expected), (expected, WindowsKeys.For(new Button($"key:{windows}", ""))?.Code));
+        Assert.Null(WindowsKeys.For(new Button("key:44", "Print Screen")));
         Assert.Null(WindowsKeys.For(new Button("pad:1:1", "")));
 
         using var input = DInput.DirectInput8Create();

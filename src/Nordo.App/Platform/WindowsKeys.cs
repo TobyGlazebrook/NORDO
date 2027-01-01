@@ -56,11 +56,14 @@ internal static class WindowsKeys
         return modifiers + (length > 0 ? new string(name, 0, length) : $"key 0x{key.Code:X2}");
     }
 
-    /// <returns>Null for a mouse or controller button, and for keys that Windows can't press by scan code.</returns>
+    /// <returns>Null for a mouse or controller button, and for the few keys that one scan code can't press.</returns>
     public static KeyPress? For(Button button)
     {
         if (!OperatingSystem.IsWindows() || !button.Id.StartsWith("key:", StringComparison.Ordinal) || !uint.TryParse(button.Id.AsSpan(4), out var key)) return null;
+        if (key is 0x13 or (>= 0x29 and <= 0x2C)) return null; // Pause and Print Screen send several codes.
         var scan = MapVirtualKey(key, 4); // With 0xE0 in front for keys that share a scan code with another.
+        // But for these Windows gives the number pad's key: Page Up to Down, Insert, Delete, and the pad's own divide.
+        if (key is (>= 0x21 and <= 0x28) or 0x2D or 0x2E or 0x6F) scan |= 0xE000;
         return (scan >> 8) switch
         {
             0 when scan is > 0 and < 0x80 => new KeyPress((int)scan),
