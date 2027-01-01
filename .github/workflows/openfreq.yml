@@ -22,9 +22,22 @@ jobs:
       # Nothing is uploaded: OpenFreq and the BASS library it includes aren't ours to hand out.
       - name: Patch and build OpenFreq
         shell: pwsh
-        run: ./integrations/openfreq/Build-OpenFreq.ps1 -Source "$env:RUNNER_TEMP/openfreq" -Output "$env:RUNNER_TEMP/client"
+        run: |
+          # Left from an earlier build, which this one should replace.
+          $source = Join-Path ([IO.Path]::GetTempPath()) 'openfreq-1.2.4'
+          New-Item "$source/leftover.txt" -Force | Out-Null
+          ./integrations/openfreq/Build-OpenFreq.ps1 -Output "$env:RUNNER_TEMP/client"
+          if (Test-Path "$source/leftover.txt") { throw 'The earlier download was kept' }
+          if (-not (Test-Path "$env:RUNNER_TEMP/client/bass.dll")) { throw 'The build is incomplete' }
+          "SOURCE=$source" >> $env:GITHUB_ENV
+
+          # A folder someone chose must be left alone.
+          $chosen = "$env:RUNNER_TEMP/chosen"
+          New-Item "$chosen/work.txt" -Force | Out-Null
+          try { ./integrations/openfreq/Build-OpenFreq.ps1 -Source $chosen } catch { "Refused: $_" }
+          if (@(Get-ChildItem $chosen).Name -ne 'work.txt') { throw 'A chosen folder was changed' }
       - name: Run OpenFreq's tests, including the link's
-        run: dotnet test "${{ runner.temp }}/openfreq/OpenFreq.Client.Tests"
+        run: dotnet test "${{ env.SOURCE }}/OpenFreq.Client.Tests"
 
   # The link must work on Linux too, because OpenFreq's client runs there.
   linux:

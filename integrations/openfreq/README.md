@@ -18,6 +18,8 @@ You need Windows, git and the [.NET 10 SDK](https://dotnet.microsoft.com/downloa
 
 Use your server's version, because OpenFreq refuses a client whose first two version numbers differ. The patch was written for 1.2.4 and may not fit others.
 
+Run it again at any time to rebuild. It replaces its earlier download and build, and keeps your OpenFreq settings. Close OpenFreq first.
+
 Close your usual OpenFreq and run the one this builds. To keep your settings, copy `OpenFreq.Client.json` into the new folder. In NordoBMS, choose OpenFreq as the voice client; it finds the link by itself.
 
 The link also works in OpenFreq's Linux client, which has no BMS radios to report. NordoBMS only runs on Windows, so the ordinary client is enough on a Linux PC.
