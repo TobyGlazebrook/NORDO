@@ -47,6 +47,12 @@ function Invoke-Button([string]$Name) {
     Start-Sleep -Seconds 2
 }
 
+trap {
+    Save-Picture 'failed'
+    Get-Content (Join-Path $env:LOCALAPPDATA 'NordoBMS-Data\nordo.log') -ErrorAction SilentlyContinue
+    break
+}
+
 # A pilot who has already been through setup.
 $data = Join-Path $env:LOCALAPPDATA 'NordoBMS-Data'
 $bms = Join-Path $env:RUNNER_TEMP 'Falcon BMS 4.38'
@@ -63,8 +69,8 @@ Assert-That 'there is a Start menu shortcut' (Get-ChildItem ([Environment]::GetF
 
 Get-Process NordoBMS -ErrorAction SilentlyContinue | Stop-Process -Force
 $app = Start-Process $exe -PassThru
-$main = Wait-For 'the main window' { $app.Refresh(); if ($app.HasExited) { throw "The app closed with code $($app.ExitCode)" }; $h = [Win]::FindWindow($null, 'NordoBMS'); if ($h -ne 0) { $h } }
-$overlay = Wait-For 'the overlay' { $h = [Win]::FindWindow($null, 'NordoBMS captions'); if ($h -ne 0) { $h } }
+$main = Wait-For 'the main window' { $app.Refresh(); if ($app.HasExited) { throw "The app closed with code $($app.ExitCode)" }; $h = [Win]::FindWindow([NullString]::Value, 'NordoBMS'); if ($h -ne 0) { $h } }
+$overlay = Wait-For 'the overlay' { $h = [Win]::FindWindow([NullString]::Value, 'NordoBMS captions'); if ($h -ne 0) { $h } }
 Start-Sleep -Seconds 3
 Save-Picture 'home'
 

@@ -85,7 +85,7 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         Report(SessionState.Loading, "Loading the speech model.");
-        var layout = Layout();
+        var (layout, layoutProblem) = Layout(processId);
         var (briefing, problem) = ReadBriefing(settings);
         var briefingTime = BriefingTime();
 
@@ -95,9 +95,7 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         _ = pipeline.Completion.ContinueWith(_ => Cancel(stop), TaskScheduler.Default);
         _ = Task.Run(() => WatchAsync(processId, briefingTime, stop), CancellationToken.None);
 
-        var warning = layout.Separated ? problem : settings.VoiceClient == VoiceClient.Ivc
-            ? "IVC is playing every radio in both ears, so captions can't show which radio a call came from. Run setup again to fix this."
-            : problem;
+        var warning = layoutProblem ?? problem;
         var names = briefing is null ? "" : $" Using the briefing for {briefing.Flight ?? "your flight"}, printed {briefing.Printed}.";
         Report(SessionState.Listening, $"Listening to {settings.ProcessName}.{names}", warning);
         log.Write($"Listening to {settings.ProcessName}. Radios separated: {layout.Separated}. Briefing: {briefing is not null}.");
@@ -107,11 +105,29 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         log.Write("Stopped listening.");
     }
 
-    private StereoLayout Layout()
+    private (StereoLayout Layout, string? Problem) Layout(int processId)
     {
         // OpenFreq has its own pan settings, which haven't been measured, so its radios aren't labelled yet.
-        if (settings.VoiceClient != VoiceClient.Ivc || Bms is not { } bms) return StereoLayout.Mixed;
-        return IvcSettings.ReadLayout(bms.IvcSettingsFile);
+        if (settings.VoiceClient != VoiceClient.Ivc || Bms is not { } bms) return (StereoLayout.Mixed, null);
+
+        DateTime? started = null;
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            started = process.StartTime.ToUniversalTime();
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        return ChooseLayout(IvcSettings.ReadLayout(bms.IvcSettingsFile), File.GetLastWriteTimeUtc(bms.IvcSettingsFile), started);
+    }
+
+    /// <summary>IVC reads its settings only when it starts, so a later change can't be trusted: every call would look like Guard.</summary>
+    internal static (StereoLayout Layout, string? Problem) ChooseLayout(StereoLayout saved, DateTime savedAt, DateTime? clientStarted)
+    {
+        if (savedAt > clientStarted)
+            return (StereoLayout.Mixed, "IVC's settings changed after it started. Close IVC and start it again so captions can show which radio each call is on.");
+        return saved.Separated
+            ? (saved, null)
+            : (saved, "IVC is playing every radio in both ears, so captions can't show which radio a call came from. Run setup again to fix this.");
     }
 
     private CaptionPipeline CreatePipeline(Briefing? briefing)

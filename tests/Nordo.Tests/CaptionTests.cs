@@ -76,6 +76,19 @@ public class CaptionTests
         Assert.Equal([1], removed);
     }
 
+    [Theory]
+    [InlineData(true, -1, true, false)]
+    [InlineData(true, 1, false, true)]
+    [InlineData(false, -1, false, true)]
+    [InlineData(true, null, true, false)]
+    public void Labels_radios_only_when_IVC_is_using_the_setting(bool saved, int? changedAfterStart, bool separated, bool warned)
+    {
+        var changed = DateTime.UnixEpoch;
+        var started = changedAfterStart is { } minutes ? changed.AddMinutes(-minutes) : (DateTime?)null;
+        var (layout, problem) = CaptionSession.ChooseLayout(new StereoLayout(saved), changed, started);
+        Assert.Equal((separated, warned), (layout.Separated, problem is not null));
+    }
+
     private static List<Caption> Run(IRecognizer recognizer, Action<CaptionPipeline> act, out List<long> removed)
     {
         var captions = new ConcurrentQueue<Caption>();
