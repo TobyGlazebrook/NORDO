@@ -1,0 +1,98 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+# Installs NordoBMS on a clean build machine, checks the overlay on a real desktop, then uninstalls it.
+# Don't run this on your own PC: it replaces your NordoBMS settings.
+param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Pictures)
+
+$ErrorActionPreference = 'Stop'
+if (-not $env:CI) { throw 'This replaces NordoBMS settings, so it only runs on a build machine.' }
+
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class Win {
+    public struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string type, string title);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] public static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+}
+'@
+New-Item -ItemType Directory -Force $Pictures | Out-Null
+
+function Wait-For([string]$What, [scriptblock]$Ready) {
+    foreach ($i in 1..60) { if ($found = & $Ready) { return $found }; Start-Sleep -Milliseconds 500 }
+    throw "Gave up waiting for $What"
+}
+function Assert-That([string]$What, $Actual) {
+    if (-not $Actual) { throw "FAILED: $What" }
+    Write-Host "ok: $What"
+}
+function Save-Picture([string]$Name) {
+    $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $image = New-Object Drawing.Bitmap $screen.Width, $screen.Height
+    [Drawing.Graphics]::FromImage($image).CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
+    $image.Save((Join-Path (Resolve-Path $Pictures) "$Name.png"))
+}
+function Get-Button([string]$Name) {
+    $condition = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $Name
+    $window = [Windows.Automation.AutomationElement]::FromHandle($script:main)
+    Wait-For "button '$Name'" { $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition) }
+}
+function Invoke-Button([string]$Name) {
+    (Get-Button $Name).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Start-Sleep -Seconds 2
+}
+
+# A pilot who has already been through setup.
+$data = Join-Path $env:LOCALAPPDATA 'NordoBMS-Data'
+$bms = Join-Path $env:RUNNER_TEMP 'Falcon BMS 4.38'
+$ini = Join-Path $bms 'Bin\x64\IVC\IVC Client.ini'
+New-Item -ItemType Directory -Force (Split-Path $ini), (Join-Path $bms 'User'), (Join-Path $data 'models') | Out-Null
+[IO.File]::WriteAllText($ini, "tone = 0`r`noffset = 2`r`n")
+'x' | Set-Content (Join-Path $data 'models\part.bin')
+@{ version = 1; setupComplete = $true; bmsFolder = $bms; ivcOriginalOffset = '#offset = 0' } | ConvertTo-Json | Set-Content (Join-Path $data 'settings.json')
+
+Start-Process $Setup -ArgumentList '--silent' -Wait
+$exe = Join-Path $env:LOCALAPPDATA 'NordoBMS\current\NordoBMS.exe'
+Assert-That 'the installer put the app in place' (Test-Path $exe)
+Assert-That 'there is a Start menu shortcut' (Get-ChildItem ([Environment]::GetFolderPath('Programs')) -Recurse -Filter 'NordoBMS*.lnk')
+
+Get-Process NordoBMS -ErrorAction SilentlyContinue | Stop-Process -Force
+$app = Start-Process $exe -PassThru
+$main = Wait-For 'the main window' { $app.Refresh(); if ($app.HasExited) { throw "The app closed with code $($app.ExitCode)" }; $h = [Win]::FindWindow($null, 'NordoBMS'); if ($h -ne 0) { $h } }
+$overlay = Wait-For 'the overlay' { $h = [Win]::FindWindow($null, 'NordoBMS captions'); if ($h -ne 0) { $h } }
+Start-Sleep -Seconds 3
+Save-Picture 'home'
+
+$passThrough = 0x20; $toolWindow = 0x80; $noActivate = 0x8000000; $topmost = 0x8
+$style = [long][Win]::GetWindowLongPtr($overlay, -20)
+Assert-That 'the overlay lets clicks through' ($style -band $passThrough)
+Assert-That 'the overlay never takes focus' ($style -band $noActivate)
+Assert-That 'the overlay stays out of Alt+Tab' ($style -band $toolWindow)
+Assert-That 'the overlay is always on top' ($style -band $topmost)
+Assert-That 'the app runs below normal priority' ((Get-Process -Id $app.Id).PriorityClass -eq 'BelowNormal')
+
+Invoke-Button 'Move the overlay'
+Save-Picture 'overlay-moving'
+$style = [long][Win]::GetWindowLongPtr($overlay, -20)
+Assert-That 'the overlay can be dragged while moving it' (-not ($style -band $passThrough))
+$rect = New-Object Win+Rect
+[void][Win]::GetWindowRect($overlay, [ref]$rect)
+Assert-That "the overlay is big enough to read ($($rect.Right - $rect.Left) x $($rect.Bottom - $rect.Top))" (($rect.Bottom - $rect.Top) -gt 120)
+Assert-That 'the overlay did not take focus' ([Win]::GetForegroundWindow() -ne $overlay)
+
+Invoke-Button 'Done moving'
+$style = [long][Win]::GetWindowLongPtr($overlay, -20)
+Assert-That 'clicks go through again afterwards' ($style -band $passThrough)
+
+Stop-Process -Id $app.Id -Force
+Get-Content (Join-Path $data 'nordo.log')
+
+Start-Process (Join-Path $env:LOCALAPPDATA 'NordoBMS\Update.exe') -ArgumentList '--uninstall', '--silent' -Wait
+Wait-For 'the app to be removed' { -not (Test-Path $exe) } | Out-Null
+Assert-That "uninstalling put IVC's settings back" ([IO.File]::ReadAllText($ini) -eq "tone = 0`r`n#offset = 0`r`n")
+Assert-That 'uninstalling removed the speech model' (-not (Test-Path (Join-Path $data 'models')))

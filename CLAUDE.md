@@ -4,11 +4,19 @@ Captions game radio voice for deaf and hard-of-hearing players, and speaks their
 
 - Read `docs/spec.md` before planning or changing features. It holds the requirements, architecture and release order.
 - `spike/` is a throwaway console app that tests the riskiest parts. `spike/README.md` says how to run it and what it must prove. Don't build the real app on top of it.
+- `src/Nordo.Core` holds audio capture, radio separation, recognition and settings. `src/Nordo.App` is the Avalonia app: overlay, wizard, settings and tray. `tests/Nordo.Tests` covers both.
+- Logs and the diagnostics export must never contain captions or callsigns.
 - New source files need the MPL-2.0 notice at the top. Record new dependencies in `THIRD-PARTY-NOTICES.md`.
 
 ## Commands
 
-Run these from `spike/`:
+The app, from the repo root:
+
+- Tests: `dotnet test tests/Nordo.Tests`. Set `NORDO_MODELS` to a folder to include the real speech model (it downloads 480 MB there the first time), and `NORDO_SCREENSHOTS` to save a picture of each screen.
+- Run it, on Windows: `dotnet run --project src/Nordo.App`. Set `NORDO_DATA` to a folder to keep test settings apart from real ones.
+- `.github/workflows/app.yml` tests on Windows, builds the installer, then installs, uses and uninstalls it. A tag such as `v0.1.0` also leaves a draft release.
+
+The spike, from `spike/`:
 
 - Check without BMS: `dotnet run -c Release -- file samples/calls.wav --expect samples/calls.txt`
 - Unit tests, from the repo root: `dotnet test spike-tests`
@@ -28,3 +36,7 @@ Run these from `spike/`:
 - Parakeet returns nothing for some clear calls that start and stop abruptly. The spike retries those with silence added at each end, which cut dropped calls from 16 to 2 of 157 across four synthetic clips. Padding every call instead costs callsigns when biasing is on.
 - Whisper small, run on one of those clips, dropped none and got 99% of digits, but only 25% of callsigns. Biased Parakeet with retries leads so far (86-90% overall), and Whisper could be a last resort for calls that still fail.
 - sherpa-onnx 2.0.4 needs a separate step to turn text into phonemes for Piper voices. Consider Windows voices first for spoken replies.
+- Captions while someone is still talking: re-transcribing the call so far gives first words about 0.95 seconds after speech starts. Every 0.5 seconds kept two threads busy 68% of the time in a container. Every second changed fewer words already on screen (55 rather than 91 on one clip), so the app does that and shows unfinished words differently.
+- Parakeet's confidence scores don't pick out its mistakes: below 0.5 they caught 28 of 93 wrong words but also marked 83 of 433 right ones. So the app doesn't mark uncertain words.
+- Peak memory was about 890 MB, measured on Linux.
+- Parakeet writes "180, 25" as "18025", losing the gap between bearing and range. Not solved.

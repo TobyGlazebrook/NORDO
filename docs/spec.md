@@ -4,7 +4,7 @@
 
 ## Summary
 
-NordoBMS is a Windows companion app that lets a deaf or hard-of-hearing pilot take part in Falcon BMS voice comms. It captions human radio calls on an overlay, and speaks the pilot’s replies on UHF or VHF from a button press. The name comes from NORDO, aviation shorthand for an aircraft with no radio.
+NordoBMS is a Windows companion app that lets a deaf or hard-of-hearing pilot take part in Falcon BMS voice comms. It captions human radio calls on an overlay, and speaks the pilot’s replies on UHF or VHF from a button press. Each half works alone: a mute player who can hear needs only the replies, and a deaf player who speaks needs only the captions. The name comes from NORDO, aviation shorthand for an aircraft with no radio.
 
 It supports both voice clients in use: stock IVC, and OpenFreq, the open-source replacement. BMS already subtitles AI and ATC calls, so this app covers human voice only.
 
@@ -22,6 +22,19 @@ It supports both voice clients in use: stock IVC, and OpenFreq, the open-source 
 - Controlling BMS by voice.
 - Changing BMS or the IVC client itself.
 
+## Where this came from
+
+The idea started with a question from a BMS player, who asked how deaf pilots could join multiplayer. What the conversation asked for:
+
+| Need | Where it's covered |
+| --- | --- |
+| Voice from IVC or OpenFreq shown as text over BMS | C1 to C8 |
+| Replies without speaking, because some deaf pilots may not speak clearly | T1 to T6 |
+| Replies without much typing, because a keyboard is awkward while flying | T10; typing (T7) is for quiet moments |
+| The pilot's own commands, grouped in layers | T10 and T11 |
+| Recognition that works in Greek (they suggested Whisper) | L1 |
+| Text messages to one flight member or element | M1 |
+
 ## Requirements
 
 A wrong bearing or a wrong name is worse than a gap, so the app shows doubt rather than hiding it. Timing and accuracy figures are proposed targets, to be confirmed by the spike.
@@ -34,10 +47,14 @@ A wrong bearing or a wrong name is worse than a gap, so the app shows doubt rath
 | C2 | Show partial text while the person is speaking, and final text within 1 second of them finishing. |
 | C3 | Label each line with its radio: UHF, VHF or Guard. |
 | C4 | Highlight the pilot’s own callsign and urgent words such as “break” and “missile”. |
-| C5 | Mark low-confidence words, especially numbers. Never silently correct a number. |
+| C5 | Mark low-confidence words, especially numbers. Never silently correct a number. Not in v0.1: see below. |
 | C6 | Bias recognition towards callsigns, brevity terms and an editable word list. |
 | C7 | Let the user set overlay position, text size, opacity and how long lines stay. The overlay never takes focus or mouse clicks from BMS. |
 | C8 | Warn when a radio is off or turned down so far that captions will suffer. |
+
+C5 is on hold because Parakeet's own confidence scores don't pick out its mistakes. On two synthetic clips, marking every word scored below 0.5 caught 28 of 93 wrong words but also marked 83 of 433 correct ones. Marks that unreliable would teach pilots to ignore them, so v0.1 says plainly that it can't show doubt.
+
+C8 is also not in v0.1. It needs the BMS state reader.
 
 ### Speaker identification
 
@@ -64,6 +81,36 @@ Voice matching needs a second or two of speech. Short calls such as “copy” a
 | T7 | Offer a type-to-speak box for longer messages. |
 | T8 | Always release push-to-talk, including after a crash or a stuck phrase. |
 | T9 | Pass the real microphone through for users who also speak. |
+| T10 | Offer a layered comms menu, so a few HOTAS buttons reach many phrases. The overlay shows the current layer and what each button will say. It closes by itself if left alone. |
+| T11 | Let the user create, rename and reorder layers and phrases, and share them as a file. |
+| T12 | Fill in live values at the moment of the press, such as `{callsign}, bingo, {fuel}`. Show the finished sentence on the overlay. If a value can't be read, don't send the phrase, and say why. |
+| T13 | For values the app can't read, such as a bandit's position, let the pilot pick the numbers from the menu. |
+| T14 | Replies work with captions turned off, without the speech model download. |
+
+Live values can't be fully rendered in advance, so T12 joins ready-made clips of numbers to the rendered phrase to stay within T3's time.
+
+BMS publishes live cockpit data through shared memory. Position, heading, altitude, fuel and bullseye are expected to be there, and radar contacts are not. Check the exact list before designing T12.
+
+**Starter phrases**
+
+These cover most of what a wingman says. They're a first guess: ask deaf and mute pilots which calls matter most to them.
+
+| Layer | Phrases |
+| --- | --- |
+| Answers | `{callsign}, copy`, wilco, unable, say again, stand by |
+| Sighting | tally, no joy, visual, blind |
+| Fight | engaged defensive, knock it off |
+| Flight | two (check-in), bingo, RTB |
+| About me | "I'm using text to speech and can hear you", or for deaf pilots "I'm reading captions, so please keep calls short" |
+
+### Languages and text messages
+
+Neither is planned for a release yet.
+
+| ID | Requirement |
+| --- | --- |
+| L1 | Caption languages other than English, starting with Greek. The current Parakeet model only does English, so this needs Whisper or another multilingual model, tested for speed and accuracy. |
+| M1 | Send a text message to one flight member or element. Work out first whether BMS or OpenFreq can carry it, or whether both pilots would need this app. |
 
 ## Architecture
 
@@ -140,6 +187,15 @@ record SpeakerGuess(string Id, string? Name, float Confidence);
 | Overlay | Transparent, click-through, always on top | Works with BMS in borderless mode |
 | Settings | One versioned JSON file | Easy to back up and share |
 
+### Captions in VR
+
+Planned for after the desktop trial. The desktop overlay doesn't show inside a headset, and most BMS pilots who fly in VR use OpenXR, which has no widely supported way for one app to draw over another. Recognition and the captions themselves stay the same; only the drawing changes.
+
+1. **Try first: feed [OpenKneeboard](https://openkneeboard.com).** It already draws in OpenXR games and can show other windows or web pages in the headset, so the app could offer its captions as one of those. Not yet tested with BMS.
+2. **If that isn't good enough: our own OpenXR API layer.** This small add-on loads into the game and draws the captions there. It gives full control of placement, but is native code running inside BMS, so a fault could crash the game.
+
+Either way it needs testing by someone with a headset, because text size and placement matter more there.
+
 ## Install and setup
 
 Captions need no driver, so a captions-only setup is one installer and a short wizard. The virtual cable is needed only for spoken replies through the generic adapter.
@@ -197,10 +253,12 @@ The spike decides whether the project goes ahead: if IVC audio can’t be captio
 | Release | Contents | Done when |
 | --- | --- | --- |
 | Spike | Console app: IVC loopback to text, stereo split, and test recordings made with everyone’s consent | At least 90% of callsigns and numbers are correct on real squadron audio, and UHF and VHF separate reliably |
-| v0.1 Captions | Overlay, generic adapter for both clients, installer and basic wizard | A new user gets from download to first caption in 10 minutes without help |
-| v0.2 Replies | Binds, pre-rendered speech, cable setup, push-to-talk | 100 test replies in a row reach the right radio with no stuck transmission |
+| v0.1 Captions (trial) | Overlay, generic adapter for both clients, installer and basic wizard | A new user gets from download to first caption in 10 minutes without help |
+| v0.2 Replies | Binds, layered menu, pre-rendered speech, cable setup, push-to-talk | 100 test replies in a row reach the right radio with no stuck transmission |
 | v0.3 Speakers | OpenFreq adapter, speaker names, and voice-matched colours for IVC | Displayed names are right at least 95% of the time; the rest stay neutral |
-| Later | VR overlay, and wingman alerts that trigger a flash or bass shaker without speech recognition | To be set |
+| Later | VR captions, and wingman alerts that trigger a flash or bass shaker without speech recognition | To be set |
+
+v0.1 is being built before the spike's accuracy target is met, because there is nobody to record with yet. It is labelled as a trial in the app for that reason, and a deaf pilot's first missions are now the accuracy test.
 
 Deaf and hard-of-hearing pilots should test every release from the spike onwards. They judge whether captions are useful in flight, which accuracy scores alone can’t show.
 
@@ -224,4 +282,6 @@ Accuracy on real radio audio is the largest risk, which is why it is tested firs
 - [ ] Does turning a cockpit radio down reduce the captured audio, and by how much?
 - [ ] Can Windows 10 be supported? Microsoft lists [build 20348](https://learn.microsoft.com/en-us/windows/win32/api/audioclientactivationparams/ns-audioclientactivationparams-audioclient_process_loopback_params) as the minimum for per-process capture, which is newer than consumer Windows 10. Plan for Windows 11 and test Windows 10.
 - [ ] Would OpenFreq’s maintainers accept a local audio interface?
-- [ ] What licence will this project use?
+- [x] What licence will this project use? MPL-2.0.
+- [ ] Which live values does BMS shared memory publish for T12?
+- [ ] Do the first testers fly in English or Greek? An English-only trial is little use to a Greek-speaking group.

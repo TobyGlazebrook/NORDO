@@ -1,2 +1,27 @@
-# NORDO
-Nordo is an accessability tool for the deaf. It is intended to be used with game VOIP that uses TTS and input binds to speak
+# NordoBMS
+
+NordoBMS puts captions for human radio calls on top of Falcon BMS, for deaf and hard-of-hearing pilots. It works with IVC, the voice client that comes with BMS. Spoken replies from a button press are planned next.
+
+**This is a trial.** Captions can be wrong, including bearings, altitudes and callsigns, and some calls may be missed. It hasn't been tested in a real mission yet. Don't rely on it alone.
+
+## Install
+
+You need Windows 11, Falcon BMS running in a window or borderless, about 1 GB of free memory and 2 GB of free disk space.
+
+1. Download `NordoBMS-win-Setup.exe` from the [releases page](https://github.com/TobyGlazebrook/NORDO/releases) and run it.
+2. Windows may say it protected your PC, because the installer isn't signed yet. Choose **More info**, then **Run anyway**.
+3. Follow the setup steps. They take about 10 minutes, and you don't need to hear anything.
+
+Before each flight, press **Print** on the BMS briefing screen so NordoBMS knows the callsigns in your package.
+
+## Privacy
+
+Everything happens on your PC. NordoBMS doesn't save or send what it hears. It goes online only to download the speech model and check for updates.
+
+## Uninstall
+
+Uninstall it from Windows Settings. That also puts back the one line it changed in IVC's settings. Your NordoBMS settings stay in `%LocalAppData%\NordoBMS-Data`, which you can delete.
+
+## For developers
+
+See [the spec](docs/spec.md) and [the project notes](CLAUDE.md). Licensed under [MPL-2.0](LICENSE).

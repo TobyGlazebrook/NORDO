@@ -1,0 +1,89 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Nordo.Core.Captions;
+using Nordo.Core.Radio;
+using Nordo.Core.Setup;
+
+namespace Nordo.App.ViewModels;
+
+public sealed partial class CaptionLine(Caption caption, DateTime changed) : ObservableObject
+{
+    [ObservableProperty]
+    public partial Caption Caption { get; set; } = caption;
+
+    public DateTime Changed { get; set; } = changed;
+}
+
+/// <summary>Which captions are on screen, and for how long.</summary>
+public sealed partial class OverlayViewModel : ObservableObject
+{
+    // Nobody talks for this long, so something has gone wrong and the line shouldn't stay for ever.
+    private static readonly TimeSpan UnfinishedLimit = TimeSpan.FromSeconds(30);
+
+    private readonly Func<DateTime> _now;
+
+    public OverlayViewModel(OverlaySettings settings, Func<DateTime>? now = null)
+    {
+        Settings = settings;
+        _now = now ?? (() => DateTime.UtcNow);
+    }
+
+    public ObservableCollection<CaptionLine> Lines { get; } = [];
+
+    [ObservableProperty]
+    public partial OverlaySettings Settings { get; set; }
+
+    /// <summary>While true the overlay can be dragged, shows a frame and doesn't let clicks through.</summary>
+    [ObservableProperty]
+    public partial bool IsMoving { get; set; }
+
+    public void Show(Caption caption)
+    {
+        if (Lines.FirstOrDefault(l => l.Caption.Id == caption.Id) is { } line)
+        {
+            line.Caption = caption;
+            line.Changed = _now();
+            return;
+        }
+        // A late update must not bring back a line that has already gone.
+        if (caption.State == CaptionState.Partial) return;
+        Lines.Add(new CaptionLine(caption, _now()));
+        while (Lines.Count > Settings.MaxLines) Lines.RemoveAt(0);
+    }
+
+    public void Remove(long id)
+    {
+        if (Lines.FirstOrDefault(l => l.Caption.Id == id) is { } line) Lines.Remove(line);
+    }
+
+    public void Clear() => Lines.Clear();
+
+    /// <summary>Takes away lines that have been up long enough. Called about once a second.</summary>
+    public void Tidy()
+    {
+        for (var i = Lines.Count - 1; i >= 0; i--)
+        {
+            var finished = Lines[i].Caption.State is CaptionState.Final or CaptionState.NotUnderstood;
+            var limit = finished ? TimeSpan.FromSeconds(Settings.SecondsVisible) : UnfinishedLimit;
+            if (_now() - Lines[i].Changed >= limit) Lines.RemoveAt(i);
+        }
+    }
+
+    /// <summary>One line of each kind, so the overlay can be placed and sized without a real call.</summary>
+    public void ShowSamples()
+    {
+        Clear();
+        var marker = new WordMarker("Viper2", ["break", "missile"]);
+        Lines.Add(Sample(-4, RadioName.Uhf, CaptionState.Final, marker.Mark("Viper 2, bandit, 040, 25 miles, hot.")));
+        Lines.Add(Sample(-3, RadioName.Vhf, CaptionState.Final, marker.Mark("Falcon 3, break left, missile 6 o'clock.")));
+        Lines.Add(Sample(-2, RadioName.Guard, CaptionState.Partial, marker.Mark("Mayday, Cowboy 3, bullseye")));
+        Lines.Add(Sample(-1, RadioName.Uhf, CaptionState.Receiving, []));
+    }
+
+    private static CaptionLine Sample(long id, RadioName radio, CaptionState state, IReadOnlyList<CaptionWord> words) =>
+        new(new Caption(id, radio, state, words), DateTime.MaxValue);
+}

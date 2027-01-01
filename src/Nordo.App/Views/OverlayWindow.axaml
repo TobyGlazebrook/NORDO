@@ -1,0 +1,32 @@
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+     License, v. 2.0. If a copy of the MPL was not distributed with this
+     file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Nordo.App.ViewModels"
+        xmlns:v="using:Nordo.App.Views"
+        x:Class="Nordo.App.Views.OverlayWindow"
+        x:DataType="vm:OverlayViewModel"
+        Title="NordoBMS captions"
+        WindowDecorations="None" Background="Transparent" TransparencyLevelHint="Transparent"
+        Topmost="True" ShowActivated="False" ShowInTaskbar="False" CanResize="False"
+        SizeToContent="Height" WindowStartupLocation="Manual">
+  <Border x:Name="Frame" BorderThickness="2" BorderBrush="Transparent" CornerRadius="8" Padding="4">
+    <StackPanel>
+      <TextBlock IsVisible="{Binding IsMoving}" Text="Drag this box to where you want captions" Foreground="White"
+                 Background="#CC10202E" Padding="10,6" FontSize="15" />
+      <ItemsControl ItemsSource="{Binding Lines}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:CaptionLine">
+            <Panel Margin="0,2">
+              <Border CornerRadius="6" Background="#0B141C"
+                      Opacity="{Binding $parent[ItemsControl].((vm:OverlayViewModel)DataContext).Settings.Opacity}" />
+              <v:CaptionText Margin="12,6" Caption="{Binding Caption}"
+                             FontSize="{Binding $parent[ItemsControl].((vm:OverlayViewModel)DataContext).Settings.FontSize}" />
+            </Panel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </Border>
+</Window>
