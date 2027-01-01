@@ -224,6 +224,7 @@ public sealed class AppController
         session.StatusChanged += status => Dispatcher.UIThread.Post(() => SetStatus(status));
         session.CaptionChanged += caption => Dispatcher.UIThread.Post(() => Overlay.Show(caption));
         session.CaptionRemoved += id => Dispatcher.UIThread.Post(() => Overlay.Remove(id));
+        session.PilotSteppedOn += (on, by) => Dispatcher.UIThread.Post(() => Overlay.SteppedOn(on, by));
         session.ReplySenderChanged += sender => Dispatcher.UIThread.Post(() => Replies?.SetSender(sender));
         _stop = new CancellationTokenSource();
         var ct = _stop.Token;

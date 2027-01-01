@@ -7,6 +7,7 @@ using System.Diagnostics;
 using Nordo.Core.Audio;
 using Nordo.Core.Bms;
 using Nordo.Core.Radio;
+using Nordo.Core.Replies;
 using Nordo.Core.Recording;
 using Nordo.Core.Setup;
 using Nordo.Core.Speech;
@@ -41,6 +42,8 @@ internal sealed class CaptionSession(Settings settings, ModelStore models, Log l
     public event Action<long>? CaptionRemoved;
     /// <summary>What can send replies now, or null if nothing can.</summary>
     public event Action<IReplySender?>? ReplySenderChanged;
+    /// <summary>Someone talked over the pilot. Says where, and who if that's known.</summary>
+    public event Action<Transmission, Speaker?>? PilotSteppedOn;
 
     private readonly BmsMemory _memory = memory ?? BmsMemory.Windows;
 
@@ -125,6 +128,7 @@ internal sealed class CaptionSession(Settings settings, ModelStore models, Log l
         if (adapter is OpenFreqAdapter openFreq)
         {
             openFreq.RadiosChanged += Check;
+            openFreq.PilotSteppedOn += (on, by) => PilotSteppedOn?.Invoke(on, by);
             if (recorder is not null) openFreq.VoiceHeard += recorder.AddAudio;
         }
         else if (settings.UsesBms) _ = Task.Run(() => WatchRadiosAsync(Check, stop), CancellationToken.None);
@@ -166,6 +170,7 @@ internal sealed class CaptionSession(Settings settings, ModelStore models, Log l
         Report(SessionState.RepliesOnly, "Spoken replies are ready.");
         log.Write("Connected for replies only.");
         ReplySenderChanged?.Invoke(adapter);
+        adapter.PilotSteppedOn += (on, by) => PilotSteppedOn?.Invoke(on, by);
         try { adapter.Run(_ => { }, stop.Token); }
         finally { ReplySenderChanged?.Invoke(null); }
     }

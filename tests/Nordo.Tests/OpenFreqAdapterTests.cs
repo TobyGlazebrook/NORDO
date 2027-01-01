@@ -95,6 +95,75 @@ public class OpenFreqAdapterTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => saying);
     }
 
+    [Theory]
+    [InlineData(20, 251000, false)] // Only the end was clipped.
+    [InlineData(500, 133000, false)] // Another channel.
+    [InlineData(500, 251000, true)]
+    public async Task Says_when_someone_talks_over_the_pilot(int ms, int khz, bool told)
+    {
+        await using var openFreq = new FakeOpenFreq();
+        var connecting = OpenFreqAdapter.TryConnectAsync(null, Ct, openFreq.PipeName); // Replies only, without captions.
+        await openFreq.ConnectedAsync();
+        using var adapter = Assert.IsType<OpenFreqAdapter>(await connecting);
+        var over = new ConcurrentQueue<(Transmission On, Speaker? By)>();
+        adapter.PilotSteppedOn += (on, by) => over.Enqueue((on, by));
+        var running = Task.Run(() => adapter.Run(_ => { }, Ct), Ct);
+        await openFreq.StatusAsync();
+        await openFreq.OverlapAsync("b", "Cowboy 1", khz, ms); // The pilot wasn't transmitting yet.
+        for (var i = 0; i < 2; i++)
+        {
+            await openFreq.TransmittingAsync(251000);
+            for (var at = 0; at < ms; at += 20) await openFreq.OverlapAsync("b", "Cowboy 1", khz, 20);
+            await openFreq.TransmittingAsync(251000); // Said again every second.
+            // With radio effects off, the voice arrives as usual.
+            for (var at = 0; at < ms; at += 20) await openFreq.VoiceAsync("b", "Cowboy 1", khz == 251000 ? "Radio1" : "Radio2", new short[960]);
+            await openFreq.TransmittingAsync();
+        }
+        await openFreq.DisposeAsync();
+        await running;
+        Assert.Equal(told ? 2 : 0, over.Count); // Once for each time they transmitted.
+        Assert.All(over, o => Assert.Equal((new Transmission(RadioName.Uhf), new Speaker("b", "Cowboy 1")), o));
+    }
+
+    /// <summary>The same call, with someone else on a channel for some of it.</summary>
+    [Theory]
+    [InlineData("Radio1", 1000, true)]
+    [InlineData("Radio1", 100, false)]
+    [InlineData("Radio2", 1000, false)]
+    public async Task Marks_a_call_that_was_stepped_on(string other, int ms, bool marked)
+    {
+        Assert.SkipWhen(EndToEndTests.Folder is null, "NORDO_MODELS is not set.");
+        var stereo = WavReader.ReadStereo48k(Path.Combine(AppContext.BaseDirectory, "calls.wav"));
+        var call = Enumerable.Range(0, 48000 * 6).Select(i => (short)Math.Clamp(stereo[i * 2] + stereo[i * 2 + 1], short.MinValue, short.MaxValue)).ToArray();
+        await using var openFreq = new FakeOpenFreq();
+        using var adapter = await ConnectAsync(openFreq, EndToEndTests.Models.Value.Vad);
+        long now = 0;
+        adapter.Now = () => Interlocked.Read(ref now);
+        var received = 0;
+        adapter.VoiceHeard += (_, _, _) => Interlocked.Increment(ref received);
+        var events = new ConcurrentQueue<RadioEvent>();
+        var running = Task.Run(() => adapter.Run(events.Enqueue, Ct), Ct);
+        var sent = 0;
+        async Task Say(string peer, string radio, ReadOnlyMemory<short> audio)
+        {
+            await openFreq.VoiceAsync(peer, peer, radio, audio.Span);
+            sent++;
+            while (Volatile.Read(ref received) < sent) await Task.Delay(1, Ct);
+        }
+        for (var at = 0; at + 960 <= call.Length; at += 960)
+        {
+            await Say("a", "Radio1", call.AsMemory(at, 960));
+            // Partway into the first call, and only for a while.
+            if (at / 48 is var heard && heard >= 1500 && heard < 1500 + ms) await Say("b", other, new short[960]);
+            Interlocked.Add(ref now, 20);
+        }
+        Interlocked.Add(ref now, 250);
+        await openFreq.DisposeAsync();
+        await running;
+        Assert.Equal(marked, events.OfType<CallEnded>().Any(e => e.Speaker!.Name == "a" && e.SteppedOn));
+        Assert.Equal(marked, events.Any(e => e is CallSteppedOn or CallStarted { SteppedOn: true }));
+    }
+
     [Fact]
     public async Task Warns_when_a_cockpit_radio_is_off()
     {
@@ -195,6 +264,7 @@ public class OpenFreqAdapterTests
 
         var finals = captions.Where(c => c.State == CaptionState.Final).ToList();
         Assert.All(finals, c => Assert.Equal(RadioName.Uhf, c.Radio));
+        Assert.Contains(finals, c => c.SteppedOn);
         Assert.Equal(["Cowboy 1", "Viper 2"], finals.Select(c => c.Speaker!.Name).Distinct().Order());
         Assert.All(finals.Where(c => c.Text.Contains("tally", StringComparison.OrdinalIgnoreCase)), c => Assert.Equal("Cowboy 1", c.Speaker!.Name));
         Assert.Contains(finals, c => c.Text.Contains("tally", StringComparison.OrdinalIgnoreCase));

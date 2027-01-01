@@ -30,6 +30,7 @@ The link also works in OpenFreq's Linux client, which has no BMS radios to repor
 - OpenFreq sends each call's sound before radio effects. Calls too weak to hear aren't sent. With the squelch closed, that's anything the squelch would hide. With it open, calls are sent until the noise is louder than the speech.
 - A slow or stuck companion app never holds up OpenFreq: old messages are dropped.
 - OpenFreq says when the pilot starts and stops transmitting. A reply can then take the microphone's place until it ends or they let go. OpenFreq won't transmit without a microphone, even a silent one, so a PC with none needs replies that NordoBMS sends by itself.
+- With radio effects on, OpenFreq drops whatever it receives on a frequency the pilot is transmitting on. It now tells NordoBMS that it did, who it was and for how long, so NordoBMS can say that someone talked over them. Calls too weak to hear aren't counted.
 - A reply that NordoBMS sends by itself is refused if the pilot is already transmitting. If the pilot starts to talk during a reply, the reply stops and they carry on. If NordoBMS closes or crashes mid-reply, OpenFreq lets go of the radio.
 - The message format is described at the top of `CompanionService.cs` in the patch.
 

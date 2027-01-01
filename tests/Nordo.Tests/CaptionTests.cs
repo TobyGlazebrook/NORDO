@@ -38,6 +38,19 @@ public class CaptionTests
     }
 
     [Fact]
+    public void A_call_that_was_stepped_on_stays_marked()
+    {
+        var captions = Run(new Fake("copy that"), p =>
+        {
+            p.Accept(new CallStarted(1, RadioName.Uhf));
+            p.Accept(new CallSteppedOn(1));
+            p.Accept(new CallEnded(1, RadioName.Uhf, []) { SteppedOn = true });
+            p.Accept(new CallSteppedOn(1)); // Too late to matter.
+        }, out _);
+        Assert.Equal([false, true, true], captions.Select(c => c.SteppedOn));
+    }
+
+    [Fact]
     public void A_call_that_cannot_be_made_out_is_still_shown()
     {
         var captions = Run(new Fake(""), p =>

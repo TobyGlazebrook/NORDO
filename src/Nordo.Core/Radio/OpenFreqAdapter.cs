@@ -44,6 +44,10 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender, IHeldSender
     // OpenFreq sends nothing between calls, so a speaker who goes quiet for this long has let go of the button.
     private static readonly TimeSpan SilentAfter = TimeSpan.FromMilliseconds(300);
 
+    // People often clip the end of each other's calls, which loses nothing.
+    private const int SteppedOnMs = 300;
+    private const int StillTalkingMs = 100;
+
     // Each speaker takes a few megabytes, so forget those who haven't talked for a while.
     private static readonly TimeSpan ForgetAfter = TimeSpan.FromMinutes(1);
 
@@ -58,6 +62,7 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender, IHeldSender
     private volatile IReadOnlyList<CockpitRadio> _radios = [];
     // Null until OpenFreq says, which a link built before this was added never does.
     private volatile IReadOnlyList<int>? _transmitting;
+    private int _overPilotMs; // Used only by the receiving thread.
 
     private OpenFreqAdapter(Stream pipe, string? vadModel)
     {
@@ -92,6 +97,9 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender, IHeldSender
 
     /// <summary>About once a second, on a background thread.</summary>
     public event Action<IReadOnlyList<CockpitRadio>>? RadiosChanged;
+
+    /// <summary>Someone talked on the channel the pilot was transmitting on. Raised once for each transmission, on the receiving thread.</summary>
+    public event Action<Transmission, Speaker?>? PilotSteppedOn;
 
     /// <summary>A key for one person on one radio, their sound as 48 kHz stereo, and their name. Raised on the receiving thread.</summary>
     public event Action<string, short[], string>? VoiceHeard;
@@ -130,14 +138,10 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender, IHeldSender
 
     string? IHeldSender.NotReady => null;
 
-    public Transmission? Transmitting
-    {
-        get
-        {
-            if (_transmitting is not [var khz, ..]) return null;
-            return _radios.FirstOrDefault(r => r.On && r.Khz == khz) is { } radio ? new Transmission(radio.Radio) : new Transmission(RadioBand.Of(khz / 1000.0), RadioBand.Text(khz / 1000.0));
-        }
-    }
+    public Transmission? Transmitting => _transmitting is [var khz, ..] ? On(khz) : null;
+
+    private Transmission On(int khz) =>
+        _radios.FirstOrDefault(r => r.On && r.Khz == khz) is { } radio ? new Transmission(radio.Radio) : new Transmission(RadioBand.Of(khz / 1000.0), RadioBand.Text(khz / 1000.0));
 
     async Task<bool> IHeldSender.SayAsync(short[] audio, Action onStart, CancellationToken ct)
     {
@@ -212,6 +216,7 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender, IHeldSender
                 case 'A': ReadVoice(payload, onEvent); break;
                 case 'D': ReadReplyDone(payload); break;
                 case 'T': ReadTransmitting(payload); break;
+                case 'O': ReadOverPilot(payload); break;
             }
         }
     }
@@ -230,7 +235,25 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender, IHeldSender
     private void ReadTransmitting(byte[] payload)
     {
         using var on = JsonDocument.Parse(payload);
-        _transmitting = on.RootElement.GetProperty("khz").EnumerateArray().Select(k => k.GetInt32()).ToList();
+        var now = on.RootElement.GetProperty("khz").EnumerateArray().Select(k => k.GetInt32()).ToList();
+        if (_transmitting?.SequenceEqual(now) != true) _overPilotMs = 0;
+        _transmitting = now;
+    }
+
+    /// <summary>With radio effects on, OpenFreq doesn't pass on what it receives on the channel the pilot is using. It says only that it did.</summary>
+    private void ReadOverPilot(byte[] payload)
+    {
+        using var over = JsonDocument.Parse(payload);
+        var from = over.RootElement;
+        OverPilot(from.GetProperty("khz").GetInt32(), from.GetProperty("ms").GetInt32(), from.GetProperty("peer").GetString() ?? "", Text(from, "name"));
+    }
+
+    private void OverPilot(int khz, int ms, string peer, string? name)
+    {
+        if (_transmitting?.Contains(khz) != true) return;
+        var before = _overPilotMs;
+        _overPilotMs += ms;
+        if (before < SteppedOnMs && _overPilotMs >= SteppedOnMs) PilotSteppedOn?.Invoke(On(khz), name is { Length: > 0 } ? new Speaker(peer, name) : null);
     }
 
     private void ReadReplyDone(byte[] payload)
@@ -248,8 +271,10 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender, IHeldSender
         var khz = header.RootElement.GetProperty("khz").GetInt32();
         var radio = ParseRadio(Text(header.RootElement, "radio"));
         _lastHeard[radio] = Now();
-        if (_vadModel is null) return;
         var mono = MemoryMarshal.Cast<byte, short>(payload.AsSpan(2 + headerLength));
+        var ms = mono.Length * 1000 / Rate;
+        OverPilot(khz, ms, peer, Text(header.RootElement, "name"));
+        if (_vadModel is null) return;
 
         lock (_gate)
         {
@@ -265,6 +290,13 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender, IHeldSender
             if (Text(header.RootElement, "name") is { Length: > 0 } name) voice.Speaker = new Speaker(peer, name);
             voice.LastHeard = Now();
             voice.Talking = true;
+            // The signals collide whether or not anyone is speaking at that moment, so count the time they're both transmitting.
+            if (_transmitting?.Contains(khz) == true || _voices.Any(v => v.Key.Khz == khz && v.Key.Peer != peer && v.Value.Talking && voice.LastHeard - v.Value.LastHeard <= StillTalkingMs))
+            {
+                var already = voice.SteppedOn;
+                voice.OverlapMs += ms;
+                if (!already && voice.SteppedOn && voice.Live is { } live) onEvent(new CallSteppedOn(live));
+            }
             Accept((peer, khz), voice, Stereo(mono));
         }
     }
@@ -281,6 +313,7 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender, IHeldSender
                 {
                     voice.Talking = false;
                     Accept(key, voice, new short[Rate * 2]);
+                    voice.OverlapMs = 0;
                 }
                 else if (quietFor >= ForgetAfter)
                 {
@@ -334,11 +367,30 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender, IHeldSender
         public long LastHeard { get; set; }
         public bool Talking { get; set; }
 
-        public RadioEvent Label(RadioEvent radioEvent) => radioEvent switch
+        /// <summary>The call being followed, if there is one.</summary>
+        public long? Live { get; private set; }
+
+        /// <summary>How long someone else has transmitted on the same channel, since the last call ended.</summary>
+        public int OverlapMs { get; set; }
+        public bool SteppedOn => OverlapMs >= SteppedOnMs;
+
+        public RadioEvent Label(RadioEvent radioEvent)
         {
-            CallStarted started => started with { Radio = Radio, Speaker = Speaker, RadioLabel = RadioLabel },
-            CallEnded ended => ended with { Radio = Radio, Speaker = Speaker, RadioLabel = RadioLabel },
-            _ => radioEvent,
-        };
+            switch (radioEvent)
+            {
+                case CallStarted started:
+                    Live = started.CallId;
+                    return started with { Radio = Radio, Speaker = Speaker, RadioLabel = RadioLabel, SteppedOn = SteppedOn };
+                case CallEnded ended:
+                    var steppedOn = SteppedOn;
+                    (Live, OverlapMs) = (null, 0);
+                    return ended with { Radio = Radio, Speaker = Speaker, RadioLabel = RadioLabel, SteppedOn = steppedOn };
+                case CallCancelled:
+                    Live = null;
+                    return radioEvent;
+                default:
+                    return radioEvent;
+            }
+        }
     }
 }

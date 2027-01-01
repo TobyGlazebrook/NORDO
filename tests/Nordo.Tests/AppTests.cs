@@ -331,6 +331,10 @@ public sealed class AppTests : IDisposable
             app.Overlay.Show(caption with { State = CaptionState.Final });
         }
         Picture(overlay, "13-overlay-speakers");
+        foreach (var caption in captions[..2]) app.Overlay.Show(caption with { State = CaptionState.Final, SteppedOn = true });
+        app.Overlay.SteppedOn(new Transmission(RadioName.Uhf), new Speaker("b", "Cowboy 1"));
+        Assert.Equal("⚠ Cowboy 1 talked over you on UHF. Others may have missed your call.", app.Overlay.Notice);
+        Picture(overlay, "13b-overlay-stepped-on");
         Assert.Equal([0, 1, 0], app.Overlay.Lines.Select(l => l.SpeakerColour));
         overlay.Close();
     }, TestContext.Current.CancellationToken);
@@ -512,7 +516,7 @@ public sealed class AppTests : IDisposable
         Assert.Equal(System.Net.HttpStatusCode.NotFound, (await http.GetAsync("/settings.json", ct)).StatusCode);
 
         app.Overlay.ShowSamples();
-        app.Overlay.Show(new Caption(9, RadioName.Vhf, CaptionState.Final, [new CaptionWord("Copy")], new Speaker("p", "<b>Cowboy 1</b>")));
+        app.Overlay.Show(new Caption(9, RadioName.Vhf, CaptionState.Final, [new CaptionWord("Copy")], new Speaker("p", "<b>Cowboy 1</b>")) { SteppedOn = true });
         app.Overlay.Show(new ReplyUpdate(1, RadioName.Uhf, "Viper 2, copy", ReplyState.Sending) { Held = true, Said = 8 });
         app.Overlay.Notify("✓ Briefing read");
         app.Overlay.Menu = new MenuView(RadioName.Uhf, "Answers", "Copy", "Wilco", null, null);
@@ -520,6 +524,7 @@ public sealed class AppTests : IDisposable
         if (Environment.GetEnvironmentVariable("NORDO_SCREENSHOTS") is { } folder) await File.WriteAllTextAsync(Path.Combine(folder, "now.json"), now, ct);
         using var json = System.Text.Json.JsonDocument.Parse(now);
         Assert.Equal(5, json.RootElement.GetProperty("lines").GetArrayLength());
+        Assert.True(json.RootElement.GetProperty("lines")[4].GetProperty("steppedOn").GetBoolean());
         var reply = json.RootElement.GetProperty("replies")[0];
         Assert.Equal(("▶ Keep holding UHF: ", "Viper 2,", " copy"), (reply.GetProperty("lead").GetString(), reply.GetProperty("said").GetString(), reply.GetProperty("unsaid").GetString()));
         Assert.Equal("vhf", json.RootElement.GetProperty("lines")[4].GetProperty("radio").GetString());

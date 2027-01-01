@@ -12,6 +12,7 @@
   b { margin-right: .5em; }
   .uhf { color: #56b4e9; } .vhf { color: #e69f00; } .guard { color: #f0e442; } .unknown, .quiet { color: #c8d0d6; }
   .speaker0 { color: #4cd6a8; } .speaker1 { color: #f0a6cf; } .speaker2 { color: #ff8a4c; } .speaker3 { color: #8fa8ff; }
+  .steppedOn { color: #ff9b8f; font-weight: bold; }
   .said { color: #ffd84d; text-decoration: underline; }
   .partial { font-style: italic; color: #c8d0d6; }
   .ownCallsign { font-weight: bold; text-decoration: underline; }
@@ -42,6 +43,7 @@
       if (call.state === "partial") words.append("…");
       shown.append(words);
     }
+    if (call.steppedOn) shown.append(part("span", " ⚠ stepped on", "steppedOn"));
     return shown;
   }
 

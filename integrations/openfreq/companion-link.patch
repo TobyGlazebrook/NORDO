@@ -1,9 +1,9 @@
 diff --git a/OpenFreq.Client.Tests/CompanionServiceTests.cs b/OpenFreq.Client.Tests/CompanionServiceTests.cs
 new file mode 100644
-index 0000000..7421a36
+index 0000000..e4eea41
 --- /dev/null
 +++ b/OpenFreq.Client.Tests/CompanionServiceTests.cs
-@@ -0,0 +1,282 @@
+@@ -0,0 +1,305 @@
 +using System.Buffers.Binary;
 +using System.IO.Pipes;
 +using System.Reflection;
@@ -123,6 +123,29 @@ index 0000000..7421a36
 +
 +        Assert.Equal("Open", Split((await ReadAsync('A')).Payload).Header.GetProperty("name").GetString());
 +        Assert.Equal("Last", Split((await ReadAsync('A')).Payload).Header.GetProperty("name").GetString());
++    }
++
++    [Fact]
++    public async Task VoiceOnTheFrequencyWeAreUsing_IsReportedAsAnOverlap()
++    {
++        _h.Service.LoadHeightmap(new TheaterTerrainFiles("unused.bin", null, null, null));
++        _h.Service.Apply3dAudioEffects = true;
++        var slot = Guid.NewGuid();
++        var station = ServiceHarness.NewRadioStation();
++        station.Vector3 = new Vector3(100_000, 100_000, 10);
++        await _h.Service.JoinFrequencyAsync(Vhf, slot, station);
++        _h.SignalCalculator.CalculateAudioParams(default, default, default, default, default, default, default).ReturnsForAnyArgs(
++            new AudioParams { RadioFrequencyKHz = Vhf, ReceivedDb = -105, ReceivedSnrDb = 2, FreeSpaceLossDb = 120 },
++            new AudioParams { RadioFrequencyKHz = Vhf, ReceivedDb = -87, ReceivedSnrDb = 20, FreeSpaceLossDb = 120 });
++        // Pretend the microphone is open, because test machines may not have one.
++        typeof(OpenFreqService).GetField("_recordHandle", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(_h.Service, 1);
++        await _h.Service.StartTransmissionAsync(Vhf, slot);
++
++        Receive("p1", "Far", Vhf, new short[960], in3d: true, position: new Vector3(900_000, 100_000, 100));
++        Receive("p2", "Near", Vhf, new short[960], in3d: true, position: new Vector3(101_000, 100_000, 100));
++
++        var overlap = Header((await ReadAsync('O')).Payload);
++        Assert.Equal(("Near", Vhf, 20), (overlap.GetProperty("name").GetString(), overlap.GetProperty("khz").GetInt32(), overlap.GetProperty("ms").GetInt32()));
 +    }
 +
 +    /// <summary>GCI mode has no BMS radios, and on Linux there is no BMS at all.</summary>
@@ -331,10 +354,10 @@ index d8140cd..b6eb142 100644
      /// <see cref="OpenFreqService.JoinFrequencyAsync"/> only lets cards from one location share a
 diff --git a/OpenFreq.Client/Services/CompanionService.cs b/OpenFreq.Client/Services/CompanionService.cs
 new file mode 100644
-index 0000000..b5ed05c
+index 0000000..1d17870
 --- /dev/null
 +++ b/OpenFreq.Client/Services/CompanionService.cs
-@@ -0,0 +1,283 @@
+@@ -0,0 +1,293 @@
 +using System;
 +using System.Buffers.Binary;
 +using System.Collections.Generic;
@@ -366,6 +389,7 @@ index 0000000..b5ed05c
 +/// 'A' (out): a uint16 header length, <see cref="CompanionVoice"/> as JSON, then 48 kHz mono 16-bit audio.
 +/// 'R' (in): a uint16 header length, <see cref="CompanionReply"/> as JSON, then audio in the same format.
 +/// 'T' (out, every second and at each change): <see cref="CompanionTransmitting"/> as JSON.
++/// 'O' (out): <see cref="CompanionOverlap"/> as JSON, for each packet received on a frequency we're transmitting on, while radio effects are on.
 +/// 'X' (in): stop the reply being sent and drop any that are waiting.
 +/// 'D' (out): <see cref="CompanionReplyDone"/> as JSON, once for every 'R'.
 +/// </remarks>
@@ -445,7 +469,11 @@ index 0000000..b5ed05c
 +        void OnTransmitting(object? sender, EventArgs e) => outgoing.Writer.TryWrite(Transmitting());
 +
 +        _openFreq.PeerVoiceReceived += OnVoice;
++        void OnTalkedOver(object? sender, PeerVoiceEventArgs e) => outgoing.Writer.TryWrite(Message('O', JsonSerializer.SerializeToUtf8Bytes(
++            new CompanionOverlap(e.PeerId, e.DisplayName, e.FrequencyKhz, e.Audio.Length * 1000 / 48000), CompanionJson.Default.CompanionOverlap)));
++
 +        _openFreq.TransmittingChanged += OnTransmitting;
++        _openFreq.PeerTalkedOverUs += OnTalkedOver;
 +        try
 +        {
 +            var work = new[]
@@ -465,6 +493,7 @@ index 0000000..b5ed05c
 +        {
 +            _openFreq.PeerVoiceReceived -= OnVoice;
 +            _openFreq.TransmittingChanged -= OnTransmitting;
++            _openFreq.PeerTalkedOverUs -= OnTalkedOver;
 +            cancelReplies.Dispose();
 +        }
 +    }
@@ -604,6 +633,9 @@ index 0000000..b5ed05c
 +/// <param name="WhileTransmitting">Send it instead of the microphone, on whatever the pilot is transmitting on, until they stop. The other two aren't needed.</param>
 +public sealed record CompanionReply(int Id, string? Radio, int? Khz, bool WhileTransmitting = false);
 +
++/// <param name="Ms">How much of their call arrived.</param>
++public sealed record CompanionOverlap(string Peer, string? Name, int Khz, int Ms);
++
 +/// <param name="Khz">What this client is transmitting on. Empty when it isn't.</param>
 +public sealed record CompanionTransmitting(IReadOnlyCollection<int> Khz);
 +
@@ -617,6 +649,7 @@ index 0000000..b5ed05c
 +[JsonSerializable(typeof(CompanionReply))]
 +[JsonSerializable(typeof(CompanionReplyDone))]
 +[JsonSerializable(typeof(CompanionTransmitting))]
++[JsonSerializable(typeof(CompanionOverlap))]
 +internal sealed partial class CompanionJson : JsonSerializerContext;
 diff --git a/OpenFreq.Client/Services/FalconRadioSharedMemoryService.cs b/OpenFreq.Client/Services/FalconRadioSharedMemoryService.cs
 index 1c90686..ac8c93e 100644
@@ -635,7 +668,7 @@ index 1c90686..ac8c93e 100644
      public ConnectionParameters? ConnectionParameters { get; }
      public int? IntercomVolume { get; }
 diff --git a/OpenFreq.Client/Services/Interfaces/IOpenFreqService.cs b/OpenFreq.Client/Services/Interfaces/IOpenFreqService.cs
-index 660e131..24ad1f6 100644
+index 660e131..63b93cc 100644
 --- a/OpenFreq.Client/Services/Interfaces/IOpenFreqService.cs
 +++ b/OpenFreq.Client/Services/Interfaces/IOpenFreqService.cs
 @@ -1,5 +1,6 @@
@@ -661,7 +694,7 @@ index 660e131..24ad1f6 100644
  /// <summary>
  /// Service for managing OpenFreq server connection and audio transmission
  /// </summary>
-@@ -71,6 +81,15 @@ public interface IOpenFreqService : IDisposable
+@@ -71,6 +81,21 @@ public interface IOpenFreqService : IDisposable
      public event EventHandler<PeerEventArgs>? PeerLeft;
      public event EventHandler<AllPeersStatusEventArgs>? AllPeersStatusChanged;
      event EventHandler<PeerActivityEventArgs>? PeerActivityReceived;
@@ -671,13 +704,19 @@ index 660e131..24ad1f6 100644
 +    /// </summary>
 +    event EventHandler<PeerVoiceEventArgs>? PeerVoiceReceived;
 +
++    /// <summary>
++    /// Raised instead of <see cref="PeerVoiceReceived"/> while radio effects are on and we're transmitting on the
++    /// same frequency, which means that two calls collided. Nobody hears this audio here.
++    /// </summary>
++    event EventHandler<PeerVoiceEventArgs>? PeerTalkedOverUs;
++
 +    /// <summary>Raised when <see cref="TransmittingFrequencies"/> changes. Handlers must return at once.</summary>
 +    event EventHandler? TransmittingChanged;
 +    IReadOnlyCollection<int> TransmittingFrequencies { get; }
  
      // Methods
      Task Initialize(OpenFreqClient.Models.OpenFreqSettings settings, int recordingDeviceIndex, int playbackDeviceIndex);
-@@ -83,6 +102,16 @@ public interface IOpenFreqService : IDisposable
+@@ -83,6 +108,16 @@ public interface IOpenFreqService : IDisposable
      Task LeaveFrequencyAsync(int frequencyKhz, Guid slotId);
      Task StartTransmissionAsync(int frequencyKhz, Guid slotId);
      Task StopTransmissionAsync(Guid slotId);
@@ -695,10 +734,10 @@ index 660e131..24ad1f6 100644
      Task NotifyModeAsync(bool is3d);
  
 diff --git a/OpenFreq.Client/Services/OpenFreqService.cs b/OpenFreq.Client/Services/OpenFreqService.cs
-index cac7b60..a9b040e 100755
+index cac7b60..cabae70 100755
 --- a/OpenFreq.Client/Services/OpenFreqService.cs
 +++ b/OpenFreq.Client/Services/OpenFreqService.cs
-@@ -71,6 +71,24 @@ public class OpenFreqService : IOpenFreqService
+@@ -71,6 +71,25 @@ public class OpenFreqService : IOpenFreqService
      private RadioStationData? _ownVoiceStation;
      private readonly Lock _ownVoiceStationLock = new();
  
@@ -709,6 +748,7 @@ index cac7b60..a9b040e 100755
 +    private readonly ConcurrentDictionary<(int FreqKhz, Guid SlotId), bool> _openSquelches = new();
 +
 +    public event EventHandler<PeerVoiceEventArgs>? PeerVoiceReceived;
++    public event EventHandler<PeerVoiceEventArgs>? PeerTalkedOverUs;
 +    public event EventHandler? TransmittingChanged;
 +    public IReadOnlyCollection<int> TransmittingFrequencies => _transmissions.TransmittingSlots().Select(s => s.FrequencyKhz).ToList();
 +
@@ -723,7 +763,7 @@ index cac7b60..a9b040e 100755
      private bool IsAnySlotTuned(int frequencyKhz) =>
          _tunedSlots.Keys.Any(k => k.FreqKhz == frequencyKhz);
  
-@@ -181,6 +199,7 @@ public class OpenFreqService : IOpenFreqService
+@@ -181,6 +200,7 @@ public class OpenFreqService : IOpenFreqService
          {
              _playbackService?.SetTransmittingFrequencies(change.Frequencies);
              LogOwnPtt(change);
@@ -731,7 +771,7 @@ index cac7b60..a9b040e 100755
          });
  
          // Initialize signal strength tracker with callback
-@@ -835,6 +854,7 @@ public class OpenFreqService : IOpenFreqService
+@@ -835,6 +855,7 @@ public class OpenFreqService : IOpenFreqService
              if (wasTuned)
              {
                  StopFollowingPreset(tuned!);
@@ -739,7 +779,7 @@ index cac7b60..a9b040e 100755
                  _playbackService?.UntuneFrequency(frequencyKhz, slotId);
  
                  if (!IsAnySlotTuned(frequencyKhz))
-@@ -942,6 +962,76 @@ public class OpenFreqService : IOpenFreqService
+@@ -942,6 +963,76 @@ public class OpenFreqService : IOpenFreqService
                  frequencyKhz, slotId);
      }
  
@@ -816,7 +856,7 @@ index cac7b60..a9b040e 100755
      /// <summary>
      /// Stop transmitting from a radio slot. No-op if the slot isn't transmitting.
      /// </summary>
-@@ -1130,6 +1220,8 @@ public class OpenFreqService : IOpenFreqService
+@@ -1130,6 +1221,8 @@ public class OpenFreqService : IOpenFreqService
  
      public void SetSquelch(int frequencyKhz, Guid slotId, bool isSquelchClosed)
      {
@@ -825,7 +865,7 @@ index cac7b60..a9b040e 100755
          _signalStrengthTracker.SetSquelchState(frequencyKhz, !isSquelchClosed);
          _playbackService?.SetSquelchLevel(frequencyKhz, slotId, isSquelchClosed ? 1f : 0f);
      }
-@@ -1291,6 +1383,7 @@ public class OpenFreqService : IOpenFreqService
+@@ -1291,6 +1384,7 @@ public class OpenFreqService : IOpenFreqService
              // One snapshot for the whole callback. Reading the table twice could see the last
              // transmission end in between, and send audio tagged with no frequencies.
              var transmittingSlots = _transmissions.TransmittingSlots();
@@ -833,7 +873,7 @@ index cac7b60..a9b040e 100755
  
              // While not transmitting we keep the mic open purely so the normalizer can track
              // the room's noise floor. Feed those idle samples to the estimator and return —
-@@ -1361,28 +1454,7 @@ public class OpenFreqService : IOpenFreqService
+@@ -1361,28 +1455,7 @@ public class OpenFreqService : IOpenFreqService
              }
  
              // Send to ALL active frequencies
@@ -863,7 +903,7 @@ index cac7b60..a9b040e 100755
          }
          catch (Exception ex)
          {
-@@ -1393,6 +1465,32 @@ public class OpenFreqService : IOpenFreqService
+@@ -1393,6 +1466,32 @@ public class OpenFreqService : IOpenFreqService
          return true;
      }
  
@@ -896,7 +936,18 @@ index cac7b60..a9b040e 100755
      private Vector3? GetOwnPosition(int frequencyKhz, Guid slotId)
      {
          _tunedSlots.TryGetValue((frequencyKhz, slotId), out var tunedFrequencyData);
-@@ -1792,6 +1890,10 @@ public class OpenFreqService : IOpenFreqService
+@@ -1741,6 +1840,10 @@ public class OpenFreqService : IOpenFreqService
+             if (Apply3dAudioEffects && _transmissions.IsTransmittingOn(frequencyTransmission.Khz))
+             {
+                 _logger.LogDebug("Receiving transmission when we are sending - dropping");
++                // Someone out of range of us is probably out of range of whoever hears us.
++                if (PeerTalkedOverUs is { } talkedOver && IsAudible(frequencyTransmission.Khz,
++                        (float)CalculateAudioParamsSync(frequencyTransmission, e.PeerId, e.Metadata.DisplayName).ReceivedSnrDb))
++                    talkedOver(this, new PeerVoiceEventArgs(e.PeerId, e.Metadata.DisplayName, frequencyTransmission.Khz, e.AudioData));
+                 continue;
+             }
+ 
+@@ -1792,6 +1895,10 @@ public class OpenFreqService : IOpenFreqService
  
              // Push audio data immediately
              _playbackService?.PushAudioData(streamId, e.AudioData, ambientNoiseType);

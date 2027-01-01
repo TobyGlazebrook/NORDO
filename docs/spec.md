@@ -189,7 +189,7 @@ The generic adapter works with either client, so both are supported from the fir
 | Captions | Yes, from mixed audio | Yes, from separate streams |
 | Radio label | From left/right stereo position | From stream metadata |
 | Speaker name | Voice match only | From stream metadata |
-| Overlapping calls | Likely garbled | Captioned separately |
+| Overlapping calls | Likely garbled | Captioned separately, and marked “stepped on” |
 | Spoken replies | Needs a virtual audio cable | No cable |
 | Depends on | Nothing outside this project | A patched OpenFreq, until they accept the change |
 
@@ -339,7 +339,7 @@ Accuracy on real radio audio is the largest risk, which is why it is tested firs
 
 **Open questions**
 
-- [ ] Can NordoBMS say when a channel has been stepped on? IVC plays a tone when two people transmit at once, and neither is heard. OpenFreq's radio effects include "stepped-on" tones too, but our link gets each speaker separately, before the effects, so it can spot the overlap without them. For IVC it needs a recording of the tone. Not built.
+- [ ] Can NordoBMS say when a channel has been stepped on? Through OpenFreq's link, yes: both calls are captioned and marked “stepped on” once two people have transmitted on one channel for 0.3 seconds, and the pilot is told if someone talked over them. It depends on what reached this PC, so it can't say what anyone else heard. It hasn't been tried in a real flight. IVC plays a tone and neither call is heard, so it needs a recording of that tone. SimpleRadio names only one person on each radio at a time, so it can't be told from that.
 - [ ] Does IVC’s `radio-log.txt` name who is transmitting? If so, it replaces voice matching on IVC.
 - [x] Does `offset = 2` separate the radios fully, or only partly? Only partly: 5.3 dB between the ears in the first IVC test. Labels were right, but overlapping calls need the leak removed.
 - [ ] Does turning a cockpit radio down reduce the captured audio, and by how much?

@@ -115,6 +115,9 @@ public sealed partial class OverlayViewModel : ObservableObject
         _noticeEnds = _now() + NoticeTime;
     }
 
+    public void SteppedOn(Transmission on, Speaker? by) =>
+        Notify($"⚠ {by?.Name ?? "Someone"} talked over you on {on.Label ?? ReplyLine.Name(on.Radio)}. Others may have missed your call.");
+
     public void Show(Caption caption)
     {
         if (Lines.FirstOrDefault(l => l.Caption.Id == caption.Id) is { } line)

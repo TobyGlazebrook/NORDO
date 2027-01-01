@@ -2,7 +2,7 @@
 
 NordoBMS puts captions for human radio calls on top of Falcon BMS, for deaf and hard-of-hearing pilots. It works with both of BMS's voice clients:
 
-- **OpenFreq with the NordoBMS link (recommended).** Captions show who is talking, even when people talk over each other, and NordoBMS can speak for you without a virtual audio cable. Ordinary OpenFreq doesn't have the link yet, so for now you [build your own copy](integrations/openfreq/README.md), which takes some technical know-how. Ordinary OpenFreq works too, without names.
+- **OpenFreq with the NordoBMS link (recommended).** Captions show who is talking, even when people talk over each other, and say when a call was stepped on. They also tell you if someone talked over you, and NordoBMS can speak for you without a virtual audio cable. Ordinary OpenFreq doesn't have the link yet, so for now you [build your own copy](integrations/openfreq/README.md), which takes some technical know-how. Ordinary OpenFreq works too, without names.
 - **IVC**, the client that comes with BMS. Captions show which radio each call is on, but not who is talking.
 
 Your squadron's server decides which one you can use.

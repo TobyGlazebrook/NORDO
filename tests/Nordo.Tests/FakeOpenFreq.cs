@@ -37,6 +37,9 @@ internal sealed class FakeOpenFreq : IAsyncDisposable
 
     public Task TransmittingAsync(params int[] khz) => WriteAsync('T', JsonSerializer.SerializeToUtf8Bytes(new { khz }));
 
+    /// <summary>Someone was received on the channel the pilot is transmitting on.</summary>
+    public Task OverlapAsync(string peer, string? name, int khz, int ms) => WriteAsync('O', JsonSerializer.SerializeToUtf8Bytes(new { peer, name, khz, ms }));
+
     public Task DoneAsync(int id, bool sent) => WriteAsync('D', JsonSerializer.SerializeToUtf8Bytes(new { id, sent }));
 
     public async Task<(char Type, JsonElement? Header, int Samples)> ReadAsync()

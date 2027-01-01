@@ -50,11 +50,15 @@ public sealed class CaptionPipeline : IDisposable
             {
                 case CallStarted started:
                     _live[started.CallId] = started;
-                    Show(new Caption(started.CallId, started.Radio, CaptionState.Receiving, [], started.Speaker, started.RadioLabel));
+                    Show(new Caption(started.CallId, started.Radio, CaptionState.Receiving, [], started.Speaker, started.RadioLabel) { SteppedOn = started.SteppedOn });
                     break;
                 case CallIdentified identified when _live.TryGetValue(identified.CallId, out var unnamed):
                     _live[identified.CallId] = unnamed with { Radio = identified.Radio, Speaker = identified.Speaker, RadioLabel = identified.RadioLabel };
                     Show(_shown[identified.CallId] with { Radio = identified.Radio, Speaker = identified.Speaker, RadioLabel = identified.RadioLabel });
+                    break;
+                case CallSteppedOn stepped when _live.TryGetValue(stepped.CallId, out var covered):
+                    _live[stepped.CallId] = covered with { SteppedOn = true };
+                    Show(_shown[stepped.CallId] with { SteppedOn = true });
                     break;
                 case CallProgress progress when _showPartial && _live.ContainsKey(progress.CallId):
                     _progress[progress.CallId] = progress; // Only the newest matters.
@@ -122,7 +126,7 @@ public sealed class CaptionPipeline : IDisposable
             if (ended is not null)
             {
                 var words = _marker.Mark(_recognizer.Transcribe(ended.Audio, final: true));
-                _onCaption(new Caption(ended.CallId, ended.Radio, words.Count > 0 ? CaptionState.Final : CaptionState.NotUnderstood, words, ended.Speaker, ended.RadioLabel));
+                _onCaption(new Caption(ended.CallId, ended.Radio, words.Count > 0 ? CaptionState.Final : CaptionState.NotUnderstood, words, ended.Speaker, ended.RadioLabel) { SteppedOn = ended.SteppedOn });
             }
             else if (progress is not null)
             {
@@ -131,7 +135,7 @@ public sealed class CaptionPipeline : IDisposable
                 {
                     // The call may have ended or been cancelled meanwhile.
                     if (words.Count > 0 && _live.TryGetValue(progress.CallId, out var started))
-                        Show(new Caption(progress.CallId, started.Radio, CaptionState.Partial, words, started.Speaker, started.RadioLabel));
+                        Show(new Caption(progress.CallId, started.Radio, CaptionState.Partial, words, started.Speaker, started.RadioLabel) { SteppedOn = started.SteppedOn });
                 }
             }
         }
