@@ -17,6 +17,9 @@ public abstract record RadioEvent(long CallId);
 /// <param name="RadioLabel">What to call the radio on screen, when the client has more to say than <paramref name="Radio"/>.</param>
 public sealed record CallStarted(long CallId, RadioName Radio, Speaker? Speaker = null, string? RadioLabel = null) : RadioEvent(CallId);
 
+/// <summary>The voice client has said, partway through a call, which radio it's on or who is talking.</summary>
+public sealed record CallIdentified(long CallId, RadioName Radio, Speaker? Speaker, string? RadioLabel) : RadioEvent(CallId);
+
 /// <param name="Audio">16 kHz mono, from the start of the call until now.</param>
 public sealed record CallProgress(long CallId, float[] Audio) : RadioEvent(CallId);
 

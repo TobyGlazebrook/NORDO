@@ -39,6 +39,12 @@ internal sealed class SrsAdapter(IAudioSource source, string vadModel, SrsTransm
                     shown[started.CallId] = first;
                     radioEvent = started with { Radio = first.Radio, Speaker = first.Speaker, RadioLabel = first.Label };
                     break;
+                case CallProgress:
+                    // SRS may not have said by the time the call started, or may have still been on the one before.
+                    if (heard.Latest(now - RecentMs, now) is not { } latest || latest == shown.GetValueOrDefault(radioEvent.CallId)) break;
+                    shown[radioEvent.CallId] = latest;
+                    onEvent(new CallIdentified(radioEvent.CallId, latest.Radio, latest.Speaker, latest.Label));
+                    break;
                 case CallEnded ended:
                     var length = ended.Audio.Length * 1000L / Rate;
                     var from = now - EndsAfterMs - length + LeadInMs;

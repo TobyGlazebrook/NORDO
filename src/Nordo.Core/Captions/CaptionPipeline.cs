@@ -21,6 +21,7 @@ public sealed class CaptionPipeline : IDisposable
 
     private readonly object _gate = new();
     private readonly Dictionary<long, CallStarted> _live = [];
+    private readonly Dictionary<long, Caption> _shown = []; // The latest for each live call.
     private readonly Queue<CallEnded> _ended = [];
     private readonly Dictionary<long, CallProgress> _progress = [];
     private readonly Task _worker;
@@ -49,24 +50,36 @@ public sealed class CaptionPipeline : IDisposable
             {
                 case CallStarted started:
                     _live[started.CallId] = started;
-                    _onCaption(new Caption(started.CallId, started.Radio, CaptionState.Receiving, [], started.Speaker, started.RadioLabel));
+                    Show(new Caption(started.CallId, started.Radio, CaptionState.Receiving, [], started.Speaker, started.RadioLabel));
+                    break;
+                case CallIdentified identified when _live.TryGetValue(identified.CallId, out var unnamed):
+                    _live[identified.CallId] = unnamed with { Radio = identified.Radio, Speaker = identified.Speaker, RadioLabel = identified.RadioLabel };
+                    Show(_shown[identified.CallId] with { Radio = identified.Radio, Speaker = identified.Speaker, RadioLabel = identified.RadioLabel });
                     break;
                 case CallProgress progress when _showPartial && _live.ContainsKey(progress.CallId):
                     _progress[progress.CallId] = progress; // Only the newest matters.
                     break;
                 case CallEnded ended:
                     _live.Remove(ended.CallId);
+                    _shown.Remove(ended.CallId);
                     _progress.Remove(ended.CallId);
                     _ended.Enqueue(ended);
                     break;
                 case CallCancelled cancelled:
                     _live.Remove(cancelled.CallId);
+                    _shown.Remove(cancelled.CallId);
                     _progress.Remove(cancelled.CallId);
                     _onRemoved(cancelled.CallId);
                     break;
             }
             Monitor.Pulse(_gate);
         }
+    }
+
+    private void Show(Caption caption)
+    {
+        _shown[caption.Id] = caption;
+        _onCaption(caption);
     }
 
     /// <summary>Finishes the calls already received, then stops.</summary>
@@ -118,7 +131,7 @@ public sealed class CaptionPipeline : IDisposable
                 {
                     // The call may have ended or been cancelled meanwhile.
                     if (words.Count > 0 && _live.TryGetValue(progress.CallId, out var started))
-                        _onCaption(new Caption(progress.CallId, started.Radio, CaptionState.Partial, words, started.Speaker, started.RadioLabel));
+                        Show(new Caption(progress.CallId, started.Radio, CaptionState.Partial, words, started.Speaker, started.RadioLabel));
                 }
             }
         }

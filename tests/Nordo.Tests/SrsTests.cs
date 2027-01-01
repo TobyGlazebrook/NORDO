@@ -122,8 +122,13 @@ public class SrsTests
         split.Run(e => { if (e is CallEnded ended) right.Add(ended.Radio); }, TestContext.Current.CancellationToken);
         Assert.Equal(right, finals.Select(c => c.Radio));
         Assert.All(finals, c => Assert.Equal(c.Radio == RadioName.Uhf ? ("R1 251.000", "Viper 2") : ("R2 133.000", "Cowboy 1"), (c.RadioLabel, c.Speaker?.Name)));
-        // The label shown while someone is talking is right too.
-        Assert.All(captions, c => Assert.Equal(finals.Single(f => f.Id == c.Id).RadioLabel, c.RadioLabel));
+        // While someone is talking, the label may come a moment late, but it's never wrong.
+        foreach (var final in finals)
+        {
+            var during = captions.Where(c => c.Id == final.Id && c.State != CaptionState.Final).Select(c => c.RadioLabel).ToList();
+            Assert.Equal(final.RadioLabel, during[^1]);
+            Assert.All(during, label => Assert.True(label is null || label == final.RadioLabel));
+        }
     }
 
     private static int FreePort()
