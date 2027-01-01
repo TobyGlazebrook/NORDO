@@ -54,6 +54,8 @@ You need at least one other person talking. Start IVC and connect, then run:
 dotnet run -c Release -- live
 ```
 
+To test alone, talk from an IVC client on a second PC and read `samples/ivc-script.txt`: lines 1 to 4 on UHF, 5 to 8 on VHF, 9 and 10 on Guard, 11 on UHF and 12 on VHF. Record it, then score it with `--expect samples/ivc-script.txt`.
+
 1. **Capture:** play music in another app as well. Captions should cover only the radio.
 2. **Separation:** ask someone to call on UHF, then VHF, then Guard. The labels should read UHF, VHF and CENTRE. Note the "ears differ by" figures.
 3. **Volume:** turn a cockpit radio down and see whether captions get worse.
