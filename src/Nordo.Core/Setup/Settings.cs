@@ -45,6 +45,8 @@ public sealed record Settings
     /// <summary>Overrides the callsign in the briefing.</summary>
     public string OwnCallsign { get; init; } = "";
     public IReadOnlyList<string> Callsigns { get; init; } = [];
+    /// <summary>Off until real flights show that it helps more than it misleads.</summary>
+    public bool FixCallsigns { get; init; }
     public IReadOnlyList<string> UrgentWords { get; init; } = ["break", "missile", "defending", "defensive", "mayday", "eject", "abort"];
     public bool ShowPartial { get; init; } = true;
     /// <summary>Also show captions as a web page on this PC, for VR.</summary>

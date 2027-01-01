@@ -115,6 +115,7 @@ public sealed class AppController
         if (!IsRunning) return;
         IsRunning = false;
         await RestartAsync();
+        await Recorder.StopAsync(); // The next flight may have different people, who haven't been asked.
         Overlay.Clear();
     }
 

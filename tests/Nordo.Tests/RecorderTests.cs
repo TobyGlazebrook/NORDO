@@ -58,8 +58,14 @@ public sealed class RecorderTests : IDisposable
         var recording = new Recording(folder);
         Assert.Equal(["session", "sound", "started", "ended", "caption", "radio", "session", "sound"], recording.Events.Select(e => e.Kind));
         Assert.Equal(-12, recording.Events.Single(e => e.Kind == "radio").Decibels);
-        Assert.Equal(("VHF", "Viper 2"), (recording.Said()![0].Radio, recording.Said()![0].Text));
+        Assert.Equal(("VHF", "Viper 2"), (recording.Said()[0].Radio, recording.Said()[0].Text));
         Assert.Equal(2, Report.Delays(recording.Events).Count());
+
+        // Its scores mean nothing until the pilot has checked it, even if every caption was right.
+        var words = Path.Combine(folder, "words.txt");
+        Assert.False(recording.Checked);
+        File.WriteAllLines(words, File.ReadAllLines(words).Where(l => !l.StartsWith("# NOT CHECKED YET", StringComparison.Ordinal)).ToList());
+        Assert.True(recording.Checked);
     }
 
     [Fact]
@@ -74,6 +80,56 @@ public sealed class RecorderTests : IDisposable
         Assert.StartsWith("Recording stopped.", await problem.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
         Assert.False(recorder.IsRecording);
         recorder.AddAudio("Voice client", new short[960]); // Captions carry on.
+    }
+
+    /// <summary>Nobody has agreed to more than that, so it can't wait for someone to talk.</summary>
+    [Fact]
+    public async Task Stops_at_its_limit_even_when_nobody_is_talking()
+    {
+        using var recorder = new TestRecorder(TimeSpan.FromMilliseconds(200));
+        var problem = new TaskCompletionSource<string>();
+        recorder.Changed += p => { if (p is not null) problem.TrySetResult(p); };
+        recorder.Start(_folder);
+        Assert.Contains("time limit", await problem.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.False(recorder.IsRecording);
+        Assert.True(File.Exists(Path.Combine(recorder.Folder!, "words.txt")));
+    }
+
+    [Fact]
+    public async Task Says_so_when_the_end_could_not_be_saved()
+    {
+        using var recorder = new TestRecorder();
+        var changes = new List<string?>();
+        recorder.Changed += changes.Add;
+        recorder.Start(_folder);
+        Directory.CreateDirectory(Path.Combine(recorder.Folder!, "words.txt")); // So the file can't be made.
+        await recorder.StopAsync();
+        Assert.Equal(2, changes.Count);
+        Assert.StartsWith("Recording stopped.", changes[1]);
+    }
+
+    /// <summary>A short call can start second and be captioned first.</summary>
+    [Fact]
+    public async Task Lists_overlapping_calls_in_the_order_they_started()
+    {
+        using var recorder = new TestRecorder();
+        recorder.SetSession(Session);
+        recorder.Start(_folder);
+        recorder.Add(new CallStarted(1, RadioName.Uhf));
+        await Task.Delay(20, TestContext.Current.CancellationToken);
+        recorder.Add(new CallStarted(2, RadioName.Vhf));
+        recorder.Add(new Caption(2, RadioName.Vhf, CaptionState.Final, [new CaptionWord("Cowboy")]));
+        recorder.Add(new Caption(1, RadioName.Uhf, CaptionState.Final, [new CaptionWord("Viper")]));
+        await recorder.StopAsync();
+
+        var recording = new Recording(recorder.Folder!);
+        Assert.Equal(["Viper", "Cowboy"], recording.Said().Select(l => l.Text));
+        Assert.Equal(["Viper", "Cowboy"], recording.Shown().Select(l => l.Text));
+
+        // If the app was closed suddenly there's no words.txt, so the tool makes the same one.
+        File.Delete(Path.Combine(recorder.Folder!, "words.txt"));
+        Assert.Equal(["Viper", "Cowboy"], recording.Said().Select(l => l.Text));
+        Assert.False(recording.Checked);
     }
 
     [Fact]

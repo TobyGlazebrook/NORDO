@@ -21,6 +21,7 @@ public class BriefingTests
         Assert.Equal("12/31/2026 13:25:16", briefing.Printed);
         // The package, then AWACS and tanker. No airbases, aircraft types or steerpoints.
         Assert.Equal(["mako", "cyborg", "gamble", "sentry", "copper"], briefing.Callsigns);
+        Assert.Equal(["mako5", "cyborg3", "gamble6", "sentry6", "copper3"], briefing.Flights);
     }
 
     [Fact]

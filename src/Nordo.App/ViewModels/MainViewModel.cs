@@ -80,7 +80,11 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void InstallUpdate() => _updater?.InstallAndRestart();
+    private async Task InstallUpdate()
+    {
+        await _app.QuitAsync(); // Finishes any recording, and lets go of the radio.
+        _updater?.InstallAndRestart();
+    }
 
     [RelayCommand]
     private async Task Toggle()

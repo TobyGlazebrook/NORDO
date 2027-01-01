@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Nordo.Core.Audio;
 using Nordo.Core.Captions;
 using Nordo.Core.Radio;
@@ -29,8 +30,15 @@ internal sealed class Recording
     public IReadOnlyList<RecordedEvent> Events { get; }
 
     public HashSet<string> Callsigns => Events.Where(e => e.Session is not null)
-        .SelectMany(e => e.Session!.Callsigns.Append(e.Session.OwnCallsign ?? "")).Select(c => c.TrimEnd("0123456789 ".ToCharArray()).ToLowerInvariant())
-        .Where(c => c.Length > 0).ToHashSet();
+        .SelectMany(e => e.Session!.Callsigns.Append(e.Session.OwnCallsign ?? ""))
+        .SelectMany(c => Regex.Matches(c.ToLowerInvariant(), "[a-z]+").Select(m => m.Value)).ToHashSet(); // Scored a word at a time.
+
+    /// <summary>The same captions with near misses put right, as the setting would.</summary>
+    public List<Line> Fix(List<Line> lines)
+    {
+        var corrector = new CallsignCorrector(Events.Where(e => e.Session is not null).SelectMany(e => e.Session!.Callsigns).Distinct(StringComparer.OrdinalIgnoreCase));
+        return lines.Select(l => l with { Text = corrector.Correct(l.Text) }).ToList();
+    }
 
     /// <summary>What the pilot saw, in the order the calls started.</summary>
     public List<Line> Shown()
@@ -40,11 +48,16 @@ internal sealed class Recording
             .Select(e => new Line(started.GetValueOrDefault(e.Call!.Value, e.At), Name(e.Radio!.Value), e.Text ?? "")).OrderBy(l => l.At).ToList();
     }
 
-    /// <returns>Null if there's no words.txt.</returns>
-    public List<Line>? Said()
+    /// <summary>Whether the pilot says words.txt is right.</summary>
+    public bool Checked => File.Exists(Words) && !File.ReadLines(Words).Any(l => l.StartsWith(TestRecorder.NotChecked, StringComparison.Ordinal));
+
+    private string Words => Path.Combine(_folder, TestRecorder.WordsFile);
+
+    /// <summary>What was really said. If the app was closed suddenly there's no words.txt, so this makes one to correct.</summary>
+    public List<Line> Said()
     {
-        var path = Path.Combine(_folder, TestRecorder.WordsFile);
-        if (!File.Exists(path)) return null;
+        var path = Words;
+        if (!File.Exists(path)) File.WriteAllText(path, TestRecorder.Words(Events));
         return File.ReadLines(path).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith('#')).Select((l, i) =>
         {
             var colon = l.IndexOf(':');
@@ -76,6 +89,7 @@ internal sealed class Recording
         // OpenFreq's sound has one person in each file, whose radio is known from the recording.
         var radio = session.Layout.Separated ? null : Events.FirstOrDefault(e => e.Kind == "sound" && e.File == file)?.Speaker?.Split(" on ")[^1].ToUpperInvariant();
         var position = 0.0;
+        Task completion;
         using (var pipeline = new CaptionPipeline(recognizer, new WordMarker(session.OwnCallsign, session.UrgentWords), false, captions.Enqueue, _ => { }))
         using (var tracker = new CallTracker(vadModel, session.Layout, e =>
                {
@@ -84,6 +98,7 @@ internal sealed class Recording
                    pipeline.Accept(e);
                }))
         {
+            completion = pipeline.Completion;
             const int block = 960;
             for (var at = 0; at < samples.Length; at += block)
             {
@@ -92,6 +107,7 @@ internal sealed class Recording
             }
             tracker.Flush();
         }
+        completion.GetAwaiter().GetResult(); // Or a fault would look like missing captions.
         return captions.Where(c => c.State == CaptionState.Final)
             .Select(c => new Line(starts[c.Id], radio is "UHF" or "VHF" or "GUARD" ? radio : Name(c.Radio), c.Text)).ToList();
     }

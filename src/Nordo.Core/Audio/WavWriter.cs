@@ -25,7 +25,7 @@ internal sealed class WavWriter : IDisposable
     public void Write(ReadOnlySpan<short> stereo)
     {
         _file.Write(MemoryMarshal.AsBytes(stereo));
-        if (_file.Length - _headerAt > BytesPerSecond * 5) WriteHeader();
+        if (_file.Length - _headerAt > BytesPerSecond) WriteHeader();
     }
 
     public void Dispose()

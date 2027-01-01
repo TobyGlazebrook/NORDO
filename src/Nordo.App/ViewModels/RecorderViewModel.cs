@@ -65,7 +65,7 @@ public sealed partial class RecorderViewModel : ObservableObject
         Folder = _app.Recorder.Folder;
         if (!IsRecording) EveryoneAgreed = false;
         Message = problem is not null ? $"✗ {problem}"
-            : IsRecording ? "● Recording. It stops by itself after three hours, or when NordoBMS closes."
+            : IsRecording ? "● Recording. It stops by itself when you turn captions off, after three hours, or when NordoBMS closes."
             : "✓ Saved.";
     }
 }

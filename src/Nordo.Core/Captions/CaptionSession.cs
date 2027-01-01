@@ -247,10 +247,10 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
 
     private CaptionPipeline CreatePipeline(Briefing? briefing, StereoLayout layout)
     {
-        var words = new RecordedSession(layout, [.. settings.Callsigns, .. briefing?.Callsigns ?? []],
-            settings.OwnCallsign.Length > 0 ? settings.OwnCallsign : briefing?.Flight, settings.UrgentWords);
+        var own = settings.OwnCallsign.Length > 0 ? settings.OwnCallsign : briefing?.Flight;
+        var words = new RecordedSession(layout, [.. settings.Callsigns, .. briefing?.Flights ?? [], .. own is null ? Array.Empty<string>() : [own]], own, settings.UrgentWords);
         recorder?.SetSession(words);
-        var recognizer = new ParakeetRecognizer(models.Parakeet, words.Callsigns, settings.Threads);
+        var recognizer = new ParakeetRecognizer(models.Parakeet, words.Callsigns, settings.Threads, settings.FixCallsigns);
         return new CaptionPipeline(recognizer, new WordMarker(words.OwnCallsign, words.UrgentWords), settings.ShowPartial,
             caption =>
             {

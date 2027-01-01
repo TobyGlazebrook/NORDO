@@ -37,6 +37,7 @@ public sealed class App : Application
 
         // Closing the window leaves captions running in the tray, so quitting has to be chosen.
         desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        desktop.ShutdownRequested += (_, _) => app.Recorder.Dispose(); // Windows is shutting down, so finish any recording.
         var main = new MainViewModel(app, new Updater(log));
         var window = new MainWindow(app) { DataContext = main };
         window.Closing += (_, e) =>

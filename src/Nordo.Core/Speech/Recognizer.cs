@@ -27,9 +27,13 @@ public sealed class ParakeetRecognizer : IRecognizer
 
     private readonly OfflineRecognizer _recognizer;
     private readonly string? _hotwords;
+    private readonly CallsignCorrector? _corrector;
 
-    public ParakeetRecognizer(string modelFolder, IEnumerable<string> callsigns, int threads)
+    /// <param name="callsigns">With flight numbers where they're known, such as "Mako5".</param>
+    /// <param name="fixCallsigns">Whether to put right callsigns that were nearly heard.</param>
+    public ParakeetRecognizer(string modelFolder, IReadOnlyList<string> callsigns, int threads, bool fixCallsigns = false)
     {
+        if (fixCallsigns) _corrector = new CallsignCorrector(callsigns);
         var config = new OfflineRecognizerConfig { DecodingMethod = "greedy_search" };
         config.ModelConfig.Tokens = Path.Combine(modelFolder, "tokens.txt");
         config.ModelConfig.ModelType = "nemo_transducer";
@@ -40,7 +44,7 @@ public sealed class ParakeetRecognizer : IRecognizer
         config.ModelConfig.Provider = "cpu";
 
         // Parakeet writes names with a capital, so the list must match.
-        var names = callsigns.Select(c => c.Trim()).Where(c => c.Length > 1 && c.All(x => char.IsAsciiLetter(x) || x is ' ' or '-'))
+        var names = callsigns.Select(CallsignCorrector.Name).OfType<string>().Where(c => c.Length > 1)
             .Select(c => char.ToUpperInvariant(c[0]) + c[1..].ToLowerInvariant()).Distinct().ToList();
         if (names.Count > 0)
         {
@@ -66,7 +70,7 @@ public sealed class ParakeetRecognizer : IRecognizer
             var padded = new float[audio.Length + 2 * silence];
             audio.CopyTo(padded, silence);
             var text = Decode(padded);
-            if (text.Length > 0) return text;
+            if (text.Length > 0) return _corrector?.Correct(text) ?? text;
         }
         return "";
     }

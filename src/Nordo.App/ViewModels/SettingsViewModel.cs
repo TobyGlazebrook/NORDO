@@ -48,6 +48,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial bool UseBriefing { get; set; }
 
     [ObservableProperty]
+    public partial bool FixCallsigns { get; set; }
+
+    [ObservableProperty]
     public partial string Callsigns { get; set; } = "";
 
     [ObservableProperty]
@@ -76,6 +79,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         var settings = _app.Settings;
         OwnCallsign = settings.OwnCallsign;
         UseBriefing = settings.UseBriefing;
+        FixCallsigns = settings.FixCallsigns;
         Callsigns = string.Join(Environment.NewLine, settings.Callsigns);
         UrgentWords = string.Join(Environment.NewLine, settings.UrgentWords);
         ShowPartial = settings.ShowPartial;
@@ -133,6 +137,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             OwnCallsign = OwnCallsign.Trim(),
             UseBriefing = UseBriefing,
+            FixCallsigns = FixCallsigns,
             Callsigns = Split(Callsigns),
             UrgentWords = Split(UrgentWords),
             ShowPartial = ShowPartial,

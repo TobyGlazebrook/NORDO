@@ -48,7 +48,7 @@ A wrong bearing or a wrong name is worse than a gap, so the app shows doubt rath
 | C3 | Label each line with its radio: UHF, VHF or Guard. |
 | C4 | Highlight the pilot’s own callsign and urgent words such as “break” and “missile”. |
 | C5 | Mark low-confidence words, especially numbers. Never silently correct a number. Not in v0.1: see below. |
-| C6 | Bias recognition towards callsigns, brevity terms and an editable word list. |
+| C6 | Bias recognition towards callsigns, brevity terms and an editable word list. Optionally fix a callsign that was nearly heard, and mark it as changed. |
 | C7 | Let the user set overlay position, text size, opacity and how long lines stay. Position, width and text size can be set with the mouse. The overlay never takes focus or mouse clicks from BMS. |
 | C8 | Warn when a radio is off or turned down so far that captions will suffer. |
 | C9 | Show whether this mission's briefing has been printed, which flight it is for and when. Confirm each new one on the overlay, and warn when it looks like an earlier mission's. |
@@ -260,7 +260,7 @@ All audio is processed on the player’s PC and discarded after captioning.
 
 **Privacy**
 
-- Saving audio is off, and is available only as a visible recording mode for testing. It's on the Help tab, asks each time whether everyone on the radio has agreed, shows "Recording" on the overlay throughout, and is never on when the app starts. Uninstalling leaves recordings alone, because they're the pilot's.
+- Saving audio is off, and is available only as a visible recording mode for testing. It's on the Help tab, asks each time whether everyone on the radio has agreed, shows "Recording" on the overlay throughout, and is never on when the app starts. It stops when captions are turned off, because the next flight may have different people. Recordings go in the user's own folder rather than Documents, which Windows often copies to OneDrive. Uninstalling leaves them alone, because they're the pilot's.
 - Saving a caption transcript is off by default.
 - Voice fingerprints stay in memory and are deleted when the session ends. Saved voiceprints are biometric data, which brings consent and legal duties.
 - No usage data is sent. The app goes online only for updates and model downloads.

@@ -79,8 +79,8 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender
     /// <summary>About once a second, on a background thread.</summary>
     public event Action<IReadOnlyList<CockpitRadio>>? RadiosChanged;
 
-    /// <summary>Who is talking and their sound, as 48 kHz stereo. Raised on the receiving thread.</summary>
-    public event Action<string, short[]>? VoiceHeard;
+    /// <summary>A key for one person on one radio, their sound as 48 kHz stereo, and their name. Raised on the receiving thread.</summary>
+    public event Action<string, short[], string>? VoiceHeard;
 
     public void Run(Action<RadioEvent> onEvent, CancellationToken ct)
     {
@@ -211,7 +211,7 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender
             if (Text(header.RootElement, "name") is { Length: > 0 } name) voice.Speaker = new Speaker(peer, name);
             voice.LastHeard = Environment.TickCount64;
             voice.Talking = true;
-            Accept(voice, Stereo(mono));
+            Accept((peer, khz), voice, Stereo(mono));
         }
     }
 
@@ -226,7 +226,7 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender
                 if (voice.Talking && quietFor >= SilentAfter)
                 {
                     voice.Talking = false;
-                    Accept(voice, new short[Rate * 2]);
+                    Accept(key, voice, new short[Rate * 2]);
                 }
                 else if (quietFor >= ForgetAfter)
                 {
@@ -237,9 +237,10 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender
         }
     }
 
-    private void Accept(Voice voice, short[] stereo)
+    private void Accept((string Peer, int Khz) key, Voice voice, short[] stereo)
     {
-        VoiceHeard?.Invoke($"{voice.Speaker?.Name ?? "Unknown"} on {voice.Radio}", stereo);
+        // Two people can have the same name.
+        VoiceHeard?.Invoke($"{key.Peer} {key.Khz} {voice.Radio}", stereo, $"{voice.Speaker?.Name ?? "Unknown"} on {voice.Radio}");
         voice.Tracker.Accept(stereo);
     }
 

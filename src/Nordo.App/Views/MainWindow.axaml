@@ -69,6 +69,8 @@
             <TextBlock Text="Other callsigns to listen for, one per line" />
             <TextBlock Classes="note" Text="Only add ones you expect to hear. Every extra name is another chance to be wrong." />
             <TextBox Text="{Binding Callsigns}" AcceptsReturn="True" Height="90" AutomationProperties.Name="Other callsigns" />
+            <CheckBox IsChecked="{Binding FixCallsigns}" Content="Fix callsigns that were nearly heard (experimental)" />
+            <TextBlock Classes="note" Text="Shows “Moko 5-1” as “Mako? 5-1” when Mako5 is in your briefing or the list above. The question mark means NordoBMS changed it. It can be wrong if another flight sounds similar and has the same number." />
             <TextBlock Text="Words to highlight, one per line" />
             <TextBox Text="{Binding UrgentWords}" AcceptsReturn="True" Height="110" AutomationProperties.Name="Words to highlight" />
 

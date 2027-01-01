@@ -292,8 +292,7 @@ public sealed class AppTests : IDisposable
         Assert.False(recorder.ToggleCommand.CanExecute(null));
         recorder.EveryoneAgreed = true;
         recorder.ToggleCommand.Execute(null);
-        await Until(() => app.Overlay.IsRecording);
-        Assert.True(recorder.IsRecording);
+        await Until(() => app.Overlay.IsRecording && recorder.IsRecording);
 
         app.Overlay.ShowSamples();
         var overlay = new OverlayWindow(app);
@@ -306,8 +305,10 @@ public sealed class AppTests : IDisposable
         Picture(window, "16-recording-help");
         window.Close();
 
-        await app.QuitAsync();
-        await Until(() => !app.Overlay.IsRecording);
+        // Turning captions off ends it, because the next flight may have different people.
+        app.Start();
+        await app.StopAsync();
+        await Until(() => !app.Overlay.IsRecording && !recorder.IsRecording);
         Assert.False(recorder.EveryoneAgreed);
         Assert.False(recorder.ToggleCommand.CanExecute(null));
         Assert.True(File.Exists(Path.Combine(recorder.Folder!, "words.txt")));

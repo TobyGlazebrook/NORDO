@@ -32,13 +32,13 @@ var said = recording.Said();
 Console.WriteLine($"Calls captioned: {shown.Count} while flying, {again.Count} now.");
 foreach (var line in Report.Delays(recording.Events)) Console.WriteLine(line);
 foreach (var line in recording.Events.Where(e => e.Kind == "lost")) Console.WriteLine($"Some of the recording is missing: {line.Text}.");
-if (said is null || said.Select(l => l.Text).Where(t => t.Length > 0).Order().SequenceEqual(shown.Select(l => l.Text).Order()))
-    Console.WriteLine("words.txt hasn't been corrected yet, so these scores mean nothing until it is.");
-if (said is not null)
+if (recording.Checked)
 {
     if (shown.Count > 0) Console.WriteLine($"While flying: {Report.Accuracy(said, shown, recording.Callsigns)}");
     Console.WriteLine($"Now:          {Report.Accuracy(said, again, recording.Callsigns)}");
+    Console.WriteLine($"Now, fixing near misses: {Report.Accuracy(said, recording.Fix(again), recording.Callsigns)}");
 }
+else Console.WriteLine("To see how accurate these are, correct words.txt in the recording's folder, then run this again.");
 Console.WriteLine();
 foreach (var line in again) Console.WriteLine($"{TimeSpan.FromSeconds(line.At):h\\:mm\\:ss}  {line.Radio,-7}  {line.Text}");
 return 0;

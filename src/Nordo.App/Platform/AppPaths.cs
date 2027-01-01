@@ -13,8 +13,8 @@ internal static class AppPaths
     public static string Settings => Path.Combine(Data, "settings.json");
     public static string Log => Path.Combine(Data, "nordo.log");
     public static string Models => Path.Combine(Data, "models");
-    /// <summary>Where the pilot can find them, and where uninstalling leaves them alone.</summary>
+    /// <summary>Uninstalling leaves these alone. Not in Documents, which Windows often copies to OneDrive.</summary>
     public static string Recordings => Environment.GetEnvironmentVariable("NORDO_DATA") is { } data ? Path.Combine(data, "recordings")
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "NordoBMS recordings");
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "NordoBMS recordings");
     public static string TestCalls => Path.Combine(AppContext.BaseDirectory, "Assets", "test-calls.wav");
 }
