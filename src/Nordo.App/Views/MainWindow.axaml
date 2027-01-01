@@ -48,7 +48,7 @@
             <StackPanel Spacing="14" IsVisible="{Binding !UsesBms}">
               <TextBlock Classes="heading" Text="Before you play" />
               <TextBlock Text="1. Run your game in a window or borderless. Captions can't appear over exclusive full screen." />
-              <TextBlock Text="2. Keep the voice app turned up and not muted. NordoBMS captions what it plays, including any videos or music with words." />
+              <TextBlock Text="2. Keep voice chat turned up and not muted. NordoBMS captions everything the app or sound device you chose plays, including any videos or music with words." />
               <TextBlock Text="3. Captions can't show who is talking. When people talk over each other, expect mistakes." />
             </StackPanel>
 
@@ -112,7 +112,7 @@
             <TextBlock Text="Run setup again from the Captions tab. Its last step tests everything and shows what failed." />
             <TextBlock Text="Everything says RADIO? IVC is playing both radios in both ears. Run setup again, then restart IVC." />
             <TextBlock Text="No captions in the mission? Check the radio is switched on and turned up in the cockpit, and that BMS isn't in exclusive full screen." />
-            <TextBlock Text="Using another voice app with no captions? Check that the right app is chosen in setup, and that it isn't muted in the Windows volume mixer." />
+            <TextBlock Text="Using another voice app or a sound device with no captions? Check that the right one is chosen in setup, and that the app isn't muted in the Windows volume mixer. For a sound device, check that your game's voice chat plays to that device." />
             <TextBlock Classes="heading" Text="Report a problem" />
             <TextBlock Text="Save a diagnostics file and attach it to your report. It holds your settings and a log of faults. It never holds audio, captions or callsigns." />
             <WrapPanel ItemSpacing="10" LineSpacing="10">

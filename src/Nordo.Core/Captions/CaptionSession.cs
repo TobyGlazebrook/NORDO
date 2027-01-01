@@ -51,7 +51,7 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         {
             try
             {
-                Report(SessionState.WaitingForClient, $"Waiting for {settings.ClientName} to start.");
+                Report(SessionState.WaitingForClient, $"Waiting for {settings.ClientName} to {(UsesDevice ? "be connected" : "start")}.");
                 var process = await WaitForClientAsync(ct);
                 await Task.Run(() => Listen(process, ct), CancellationToken.None);
             }
@@ -67,21 +67,25 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         Report(SessionState.Stopped, StoppedMessage);
     }
 
-    private async Task<int> WaitForClientAsync(CancellationToken ct)
+    private bool UsesDevice => settings.VoiceClient == VoiceClient.Device;
+
+    /// <returns>The process to listen to, or null for a sound device.</returns>
+    private async Task<int?> WaitForClientAsync(CancellationToken ct)
     {
         while (true)
         {
+            if (UsesDevice && OperatingSystem.IsWindows() && AudioDevice.Find(AudioDirection.Playback, settings.ListenDevice) is not null) return null;
             if (FindProcess(settings.ProcessName) is { } id) return id;
             await Task.Delay(LookEvery, ct);
         }
     }
 
-    private void Listen(int processId, CancellationToken ct)
+    private void Listen(int? processId, CancellationToken ct)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        if (!captions)
+        if (!captions && processId is { } client) // There are no replies through a device.
         {
-            ListenForReplies(processId, stop, ct);
+            ListenForReplies(client, stop, ct);
             return;
         }
         Report(SessionState.Loading, "Loading the speech model.");
@@ -92,7 +96,8 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         using var closing = adapter;
         using var pipeline = CreatePipeline(briefing, layout);
         _ = pipeline.Completion.ContinueWith(_ => Cancel(stop), TaskScheduler.Default);
-        _ = Task.Run(() => WatchAsync(processId, briefingTime, stop), CancellationToken.None);
+        // A device stops by itself when it goes away.
+        if (processId is { } watched) _ = Task.Run(() => WatchAsync(watched, briefingTime, stop), CancellationToken.None);
 
         Report(SessionState.Listening, $"Listening to {settings.ClientName}.", layoutProblem);
         var last = layoutProblem;
@@ -118,7 +123,8 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
             if (recorder is not null) openFreq.VoiceHeard += recorder.AddAudio;
         }
         else if (settings.UsesBms) _ = Task.Run(() => WatchRadiosAsync(Check, stop), CancellationToken.None);
-        log.Write($"Listening to {settings.ProcessName}. Adapter: {adapter.GetType().Name}. Radio labels: {adapter.Capabilities.HasFlag(RadioCapabilities.RadioLabels)}. Briefing: {briefing is not null}.");
+        // A device's name can hold its owner's.
+        log.Write($"Listening to {(UsesDevice ? "a sound device" : settings.ProcessName)}. Adapter: {adapter.GetType().Name}. Radio labels: {adapter.Capabilities.HasFlag(RadioCapabilities.RadioLabels)}. Briefing: {briefing is not null}.");
 
         var talking = new ConcurrentDictionary<long, RadioName>();
         ReplySenderChanged?.Invoke(adapter as IReplySender ?? Sender(radio => talking.Values.Any(r => r == radio || r == RadioName.Unknown)));
@@ -186,13 +192,13 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
     }
 
     /// <summary>Prefers OpenFreq's companion link, because it knows who is talking.</summary>
-    private (IRadioAdapter Adapter, StereoLayout Layout, string? Problem) CreateAdapter(int processId, CancellationToken ct)
+    private (IRadioAdapter Adapter, StereoLayout Layout, string? Problem) CreateAdapter(int? processId, CancellationToken ct)
     {
-        if (ConnectCompanion(processId, models.Vad, ct) is { } companion) return (companion, StereoLayout.Mixed, null);
+        if (processId is { } client && ConnectCompanion(client, models.Vad, ct) is { } companion) return (companion, StereoLayout.Mixed, null);
 
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Listening to a voice client needs Windows.");
-        var (layout, problem) = Layout(processId);
-        IAudioSource source = new ProcessLoopback(processId);
+        var (layout, problem) = processId is { } played ? Layout(played) : (StereoLayout.Mixed, null);
+        IAudioSource source = processId is { } process ? new ProcessLoopback(process) : new DeviceLoopback(settings.ListenDevice);
         return (new GenericAdapter(recorder is null ? source : new RecordedSource(source, recorder), models.Vad, layout), layout, problem);
     }
 

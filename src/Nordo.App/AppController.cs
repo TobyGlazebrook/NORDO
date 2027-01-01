@@ -172,8 +172,8 @@ public sealed class AppController
         try
         {
             var copy = new SettingsStore(Path.Combine(folder, "settings.json"));
-            // Phrases can hold callsigns too.
-            copy.Save(Settings with { OwnCallsign = "", Callsigns = [], Replies = Settings.Replies with { Phrases = new PhraseSet([]), Binds = Settings.Replies.Binds.Where(b => b.Phrase is null).ToList() } });
+            // Phrases can hold callsigns too, and a sound device's name can hold its owner's.
+            copy.Save(Settings with { OwnCallsign = "", Callsigns = [], ListenDevice = Settings.ListenDevice.Length > 0 ? "(left out)" : "", Replies = Settings.Replies with { Phrases = new PhraseSet([]), Binds = Settings.Replies.Binds.Where(b => b.Phrase is null).ToList() } });
             await File.WriteAllTextAsync(copy.Path, Clean(await File.ReadAllTextAsync(copy.Path)));
             if (File.Exists(Log.Path)) await File.WriteAllTextAsync(Path.Combine(folder, "nordo.log"), Clean(await File.ReadAllTextAsync(Log.Path)));
             await File.WriteAllTextAsync(Path.Combine(folder, "about.txt"),

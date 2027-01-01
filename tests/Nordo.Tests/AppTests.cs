@@ -133,6 +133,46 @@ public sealed class AppTests : IDisposable
     }, TestContext.Current.CancellationToken);
 
     [Fact]
+    public Task A_sound_device_can_be_chosen() => Session.Dispatch(() =>
+    {
+        var app = Create();
+        var main = new MainViewModel(app);
+        var window = new MainWindow(app) { DataContext = main };
+        window.Show();
+        IReadOnlyList<string> devices = ["Headphones (USB Audio)"];
+        var finished = false;
+        var wizard = new WizardViewModel(app, () => finished = true, () => [], () => devices) { ModelReady = true };
+        main.Wizard = wizard;
+        wizard.NextCommand.Execute(null);
+        wizard.UseDevice = true;
+        Assert.False(wizard.NextCommand.CanExecute(null));
+        devices = [.. devices, "CABLE Input (VB-Audio Virtual Cable)"];
+        wizard.FindDevicesCommand.Execute(null);
+        wizard.SelectedDevice = devices[1];
+        Picture(window, "18-sound-device");
+
+        var steps = new List<WizardStep>();
+        while (!finished)
+        {
+            wizard.NextCommand.Execute(null);
+            if (!finished) steps.Add(wizard.Step);
+        }
+        Assert.Equal([WizardStep.SpeechModel, WizardStep.Overlay, WizardStep.Test], steps);
+        Assert.Equal((VoiceClient.Device, devices[1]), (app.Settings.VoiceClient, app.Settings.ListenDevice));
+        Assert.False(app.Settings.UsesBms);
+
+        // Running setup again while it's unplugged keeps the choice.
+        devices = ["Headphones (USB Audio)"];
+        var again = new WizardViewModel(app, () => { }, () => [], () => devices) { ModelReady = true };
+        main.Wizard = again;
+        again.NextCommand.Execute(null);
+        Picture(window, "18b-sound-device-unplugged");
+        Assert.Equal("CABLE Input (VB-Audio Virtual Cable)", again.SelectedDevice);
+        Assert.True(again.NextCommand.CanExecute(null));
+        window.Close();
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
     public Task Another_voice_app_skips_everything_about_BMS() => Session.Dispatch(() =>
     {
         var app = Create();
@@ -613,7 +653,7 @@ public sealed class AppTests : IDisposable
     public async Task Diagnostics_leave_out_callsigns()
     {
         var app = Create();
-        app.Update(s => s with { OwnCallsign = "Secretname1", Callsigns = ["hiddenname"] });
+        app.Update(s => s with { OwnCallsign = "Secretname1", Callsigns = ["hiddenname"], ListenDevice = "Headphones (Someone's earbuds)" });
         app.Log.Write("Something failed.");
         using var file = new MemoryStream();
         await app.ExportDiagnosticsAsync(file);
@@ -623,6 +663,7 @@ public sealed class AppTests : IDisposable
         Assert.Contains("Something failed.", all);
         Assert.DoesNotContain("Secretname", all);
         Assert.DoesNotContain("hiddenname", all);
+        Assert.DoesNotContain("earbuds", all);
     }
 
     public void Dispose() => Directory.Delete(_folder, true);

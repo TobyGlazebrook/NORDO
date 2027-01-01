@@ -276,6 +276,57 @@ public class WindowsTests(ITestOutputHelper output)
         finally { if (!parent.HasExited) parent.Kill(entireProcessTree: true); }
     }
 
+    /// <summary>Needs a sound device, which the build machine gets from VB-CABLE.</summary>
+    [Fact]
+    public async Task Captions_a_sound_device()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
+        if (!OperatingSystem.IsWindows()) return; // For the compiler.
+        var models = EndToEndTests.Folder;
+        var device = AudioDevice.Names(AudioDirection.Playback).FirstOrDefault();
+        Assert.SkipWhen(models is null || device is null, "Needs a sound device and NORDO_MODELS.");
+        var store = new ModelStore(models, new HttpClient { Timeout = Timeout.InfiniteTimeSpan });
+        if (!store.Ready) await store.EnsureAsync(new Progress<DownloadProgress>(), Stop);
+        var log = Path.Combine(Directory.CreateTempSubdirectory().FullName, "nordo.log");
+        SessionStatus? status = null;
+        var captions = new System.Collections.Concurrent.ConcurrentQueue<Caption>();
+        var session = new CaptionSession(new Settings { VoiceClient = VoiceClient.Device, ListenDevice = device }, store, new Log(log));
+        session.StatusChanged += s => status = s;
+        session.CaptionChanged += captions.Enqueue;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Stop);
+        var running = session.RunAsync(stop.Token);
+        await Until(() => status is { State: SessionState.Listening });
+        using var player = Process.Start(new ProcessStartInfo("powershell.exe",
+            $"-NoProfile -Command \"(New-Object Media.SoundPlayer '{Path.Combine(AppContext.BaseDirectory, "calls.wav")}').PlaySync()\"") { CreateNoWindow = true })!;
+        try { await Until(() => captions.Count(c => c.State == CaptionState.Final) >= 2); }
+        finally
+        {
+            player.Kill();
+            foreach (var caption in captions) output.WriteLine($"{caption.Id} {caption.Radio} {caption.State} {caption.Text}");
+        }
+        Assert.All(captions, c => Assert.Equal(RadioName.Unknown, c.Radio));
+        await stop.CancelAsync();
+        await running;
+        Assert.DoesNotContain(device, await File.ReadAllTextAsync(log, Stop));
+    }
+
+    [Fact]
+    public async Task Waits_for_a_sound_device_to_be_connected()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
+        var folder = Directory.CreateTempSubdirectory().FullName;
+        SessionStatus? status = null;
+        var session = new CaptionSession(new Settings { VoiceClient = VoiceClient.Device, ListenDevice = "Not a real device" },
+            new ModelStore(folder, new HttpClient()), new Log(Path.Combine(folder, "nordo.log")));
+        session.StatusChanged += s => status = s;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Stop);
+        var running = session.RunAsync(stop.Token);
+        await Task.Delay(1500, Stop);
+        Assert.Equal((SessionState.WaitingForClient, "Waiting for Not a real device to be connected."), (status!.State, status.Message));
+        await stop.CancelAsync();
+        await running;
+    }
+
     private static CancellationToken Stop => TestContext.Current.CancellationToken;
 
     private static string Program => Path.Combine(AppContext.BaseDirectory, "NordoBMS.exe");

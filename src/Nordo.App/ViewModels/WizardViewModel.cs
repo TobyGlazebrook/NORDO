@@ -6,6 +6,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Nordo.App.Platform;
+using Nordo.Core.Audio;
 using Nordo.Core.Bms;
 using Nordo.Core.Captions;
 using Nordo.Core.Setup;
@@ -21,20 +22,25 @@ public sealed partial class WizardViewModel : ObservableObject
     private readonly AppController _app;
     private readonly Action _finished;
     private readonly Func<IReadOnlyList<VoiceApp>> _runningApps;
+    private readonly Func<IReadOnlyList<string>> _soundDevices;
     private CancellationTokenSource? _work;
 
-    /// <param name="runningApps">Only tests pretend.</param>
-    public WizardViewModel(AppController app, Action finished, Func<IReadOnlyList<VoiceApp>>? runningApps = null)
+    /// <param name="runningApps">Only tests pretend, here and with the sound devices.</param>
+    public WizardViewModel(AppController app, Action finished, Func<IReadOnlyList<VoiceApp>>? runningApps = null,
+        Func<IReadOnlyList<string>>? soundDevices = null)
     {
         _app = app;
         _finished = finished;
         _runningApps = runningApps ?? VoiceApp.Running;
+        _soundDevices = soundDevices ?? (() => OperatingSystem.IsWindows() ? AudioDevice.Names(AudioDirection.Playback) : []);
         foreach (var install in BmsInstall.Find()) Installs.Add(install);
         if (app.Settings.BmsFolder is { } folder && BmsInstall.IsValid(folder) && Installs.All(i => i.Folder != folder))
             Installs.Insert(0, new BmsInstall(folder));
         SelectedInstall = Installs.FirstOrDefault(i => i.Folder == app.Settings.BmsFolder) ?? Installs.FirstOrDefault();
         Client = app.Settings.VoiceClient;
         OtherProcess = app.Settings.OtherProcess;
+        SelectedDevice = app.Settings.ListenDevice is { Length: > 0 } device ? device : null;
+        FindDevices();
         OpenFreqProcess = app.Settings.OpenFreqProcess;
         FontSize = app.Settings.Overlay.FontSize;
         WantsReplies = app.Settings.Replies.Enabled;
@@ -73,7 +79,7 @@ public sealed partial class WizardViewModel : ObservableObject
         Enum.GetValues<WizardStep>().Where(s => s switch
         {
             WizardStep.PrepareIvc => UseIvc && (SelectedInstall is not null || Step < WizardStep.FindBms),
-            WizardStep.FindBms or WizardStep.Replies => !UseOther, // Only BMS has a briefing, and a transmit key that NordoBMS can find.
+            WizardStep.FindBms or WizardStep.Replies => UseIvc || UseOpenFreq, // Only BMS has a briefing, and a transmit key that NordoBMS can find.
             _ => true,
         }).ToList();
 
@@ -102,7 +108,7 @@ public sealed partial class WizardViewModel : ObservableObject
     public partial string? FindProblem { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Progress), nameof(UseIvc), nameof(UseOpenFreq), nameof(UseOther))]
+    [NotifyPropertyChangedFor(nameof(Progress), nameof(UseIvc), nameof(UseOpenFreq), nameof(UseOther), nameof(UseDevice))]
     [NotifyCanExecuteChangedFor(nameof(NextCommand))]
     public partial VoiceClient Client { get; set; }
 
@@ -110,6 +116,8 @@ public sealed partial class WizardViewModel : ObservableObject
     public bool UseIvc { get => Client == VoiceClient.Ivc; set { if (value) Client = VoiceClient.Ivc; } }
     public bool UseOpenFreq { get => Client == VoiceClient.OpenFreq; set { if (value) Client = VoiceClient.OpenFreq; } }
     public bool UseOther { get => Client == VoiceClient.Other; set { if (value) Client = VoiceClient.Other; } }
+
+    public bool UseDevice { get => Client == VoiceClient.Device; set { if (value) Client = VoiceClient.Device; } }
 
     public ObservableCollection<VoiceApp> Apps { get; } = [];
 
@@ -120,6 +128,12 @@ public sealed partial class WizardViewModel : ObservableObject
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(NextCommand))]
     public partial string OtherProcess { get; set; }
+
+    public ObservableCollection<string> Devices { get; } = [];
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(NextCommand))]
+    public partial string? SelectedDevice { get; set; }
 
     [ObservableProperty]
     public partial string OpenFreqProcess { get; set; }
@@ -174,7 +188,8 @@ public sealed partial class WizardViewModel : ObservableObject
     private bool CanGoNext => !IsBusy && Step switch
     {
         WizardStep.SpeechModel => ModelReady,
-        WizardStep.VoiceClient => !UseOther || ProgramName(OtherProcess).Length > 0,
+        WizardStep.VoiceClient when UseOther => ProgramName(OtherProcess).Length > 0,
+        WizardStep.VoiceClient when UseDevice => SelectedDevice is not null,
         _ => true,
     };
     private bool CanGoBack => !IsBusy && Step != WizardStep.Welcome;
@@ -211,6 +226,7 @@ public sealed partial class WizardViewModel : ObservableObject
             BmsFolder = SelectedInstall?.Folder,
             VoiceClient = Client,
             OtherProcess = ProgramName(OtherProcess),
+            ListenDevice = SelectedDevice ?? "",
             Replies = s.Replies with { Enabled = WantsReplies },
             OpenFreqProcess = ProgramName(OpenFreqProcess) is { Length: > 0 } name ? name : s.OpenFreqProcess,
         });
@@ -228,6 +244,7 @@ public sealed partial class WizardViewModel : ObservableObject
         {
             case WizardStep.VoiceClient:
                 FindApps();
+                FindDevices();
                 break;
             case WizardStep.PrepareIvc:
                 RefreshIvc();
@@ -250,6 +267,17 @@ public sealed partial class WizardViewModel : ObservableObject
         Apps.Clear();
         foreach (var app in _runningApps()) Apps.Add(app);
         SelectedApp = Apps.FirstOrDefault(a => a.Process.Equals(ProgramName(OtherProcess), StringComparison.OrdinalIgnoreCase));
+    }
+
+    [RelayCommand]
+    private void FindDevices()
+    {
+        var chosen = SelectedDevice; // Emptying the list can clear it.
+        Devices.Clear();
+        foreach (var device in _soundDevices()) Devices.Add(device);
+        // It may only be unplugged for now.
+        if (chosen is not null && !Devices.Contains(chosen)) Devices.Add(chosen);
+        SelectedDevice = chosen;
     }
 
     partial void OnSelectedAppChanged(VoiceApp? value)

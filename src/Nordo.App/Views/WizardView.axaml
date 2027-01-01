@@ -71,6 +71,17 @@
             <TextBox Text="{Binding OtherProcess}" PlaceholderText="Discord.exe" AutomationProperties.Name="Program name" />
             <TextBlock Classes="note" Text="Everything the app plays is captioned, including videos and music with words. For a browser, that's every tab. You can choose a game with built-in voice chat, but its own characters are captioned too, and its noise makes captions unreliable." />
           </StackPanel>
+          <RadioButton GroupName="client" IsChecked="{Binding UseDevice}">
+            <StackPanel><TextBlock Text="A sound device" FontWeight="SemiBold" /><TextBlock Text="For games that let you choose where voice chat plays. This keeps the game's other sound out of the captions. Captions only, as with another voice app." /></StackPanel>
+          </RadioButton>
+          <StackPanel Spacing="8" IsVisible="{Binding UseDevice}" Margin="28,0,0,0">
+            <TextBlock Text="Choose a device that nothing else plays to, such as a spare output or a virtual audio cable. Then choose the same one for voice chat in your game's sound settings." />
+            <WrapPanel ItemSpacing="10" LineSpacing="10">
+              <ComboBox ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}" PlaceholderText="Sound devices" MinWidth="260" AutomationProperties.Name="Sound devices" />
+              <Button Content="Look again" Command="{Binding FindDevicesCommand}" AutomationProperties.Name="Look again for sound devices" />
+            </WrapPanel>
+            <TextBlock Classes="note" Text="Everything played to the device is captioned. If you choose your headphones, that's every sound on this PC. If you choose a spare output or a cable, you won't hear the voices yourself unless you set Windows to pass them on." />
+          </StackPanel>
           <TextBlock Classes="note" Text="You can change this later by running setup again." />
         </StackPanel>
 

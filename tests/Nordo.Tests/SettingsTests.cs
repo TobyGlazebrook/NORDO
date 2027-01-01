@@ -19,6 +19,9 @@ public sealed class SettingsTests : IDisposable
         // Looking for a program with no name would find every program.
         Assert.Equal(VoiceClient.Ivc, new Settings { VoiceClient = VoiceClient.Other }.Checked().VoiceClient);
         Assert.Null(CaptionSession.FindProcess(""));
+        Assert.Equal(VoiceClient.Ivc, new Settings { VoiceClient = VoiceClient.Device }.Checked().VoiceClient);
+        var device = new Settings { VoiceClient = VoiceClient.Device, ListenDevice = "Spare output", UseBriefing = true }.Checked();
+        Assert.Equal((VoiceClient.Device, "Spare output", false), (device.VoiceClient, device.ClientName, device.BriefingInUse));
         var chosen = new Settings { VoiceClient = VoiceClient.Other, OtherProcess = "ts3client_win64" }.Checked();
         Assert.Equal(("ts3client_win64", "TeamSpeak 3"), (chosen.ProcessName, chosen.ClientName));
     }
