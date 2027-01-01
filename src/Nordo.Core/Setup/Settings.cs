@@ -39,6 +39,8 @@ public sealed record Settings
     public string OpenFreqProcess { get; init; } = OpenFreqSettings.ProcessName;
     /// <summary>The "offset" line Nordo replaced in IVC's settings. Empty if there wasn't one; null if nothing was changed.</summary>
     public string? IvcOriginalOffset { get; init; }
+    /// <summary>The microphone Nordo chose in IVC, or null if nothing was changed.</summary>
+    public IvcChange? IvcMicrophone { get; init; }
     public bool UseBriefing { get; init; } = true;
     /// <summary>Overrides the callsign in the briefing.</summary>
     public string OwnCallsign { get; init; } = "";

@@ -26,6 +26,20 @@ jobs:
         with:
           path: models
           key: models-parakeet-v2-int8
+      # Build machines have no sound devices. This gives the sound tests one. It isn't shipped with NordoBMS.
+      - name: Install VB-CABLE
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack43.zip -OutFile cable.zip
+          Expand-Archive cable.zip cable
+          # Windows asks whether to trust the driver's maker unless they're already trusted.
+          $signer = (Get-AuthenticodeSignature (Get-ChildItem cable/*.cat | Select-Object -First 1)).SignerCertificate
+          $store = [Security.Cryptography.X509Certificates.X509Store]::new('TrustedPublisher', 'LocalMachine')
+          $store.Open('ReadWrite'); $store.Add($signer); $store.Close()
+          Start-Process cable/VBCABLE_Setup_x64.exe -ArgumentList '-i', '-h' -Wait
+          Start-Service audiosrv
+          Get-PnpDevice -Class AudioEndpoint, Media -ErrorAction SilentlyContinue | Format-Table Status, FriendlyName
       # Names the test if one hangs.
       - run: dotnet test tests/Nordo.Tests -c Release --blame-hang-timeout 3m --blame-hang-dump-type none --logger "console;verbosity=detailed"
         env:

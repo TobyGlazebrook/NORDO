@@ -109,6 +109,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Wizard = null;
         Settings.Reload();
+        Replies.Reload();
         if (!_app.IsRunning) _app.Start();
         RefreshStatus();
     }

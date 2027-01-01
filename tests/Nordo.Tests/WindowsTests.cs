@@ -3,9 +3,17 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System.Diagnostics;
+using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using Nordo.App;
 using Nordo.App.Platform;
+using Nordo.Core.Audio;
+using Nordo.Core.Bms;
+using Nordo.Core.Radio;
 using Nordo.Core.Replies;
+using Nordo.Core.Speech;
+using Vortice.DirectInput;
 using Xunit;
 
 namespace Nordo.Tests;
@@ -56,6 +64,155 @@ public class WindowsTests(ITestOutputHelper output)
         finally { keybd_event(f13, 0, 2, 0); }
         Assert.DoesNotContain(buttons.Held(null), b => b.Id == "key:124");
     }
+
+    /// <summary>
+    /// Everything but BMS and the voice client: real shared memory, real key presses read the way BMS reads them,
+    /// and the real guard process.
+    /// </summary>
+    [Fact]
+    public async Task Holds_a_key_that_DirectInput_sees_and_transmits()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
+        if (!OperatingSystem.IsWindows()) return; // For the compiler.
+        var folder = Directory.CreateTempSubdirectory().FullName;
+        var keyFile = Path.Combine(folder, "BMS - Test.key");
+        // Ctrl + F14, which does nothing in Windows.
+        await File.WriteAllTextAsync(keyFile, "SimTransmitCom1 -1 0 0X65 2 0 0 1 \"UHF\"\r\n", Stop);
+        var bms = new FakeBms(keyFile);
+        using var radios = Share(BmsMemory.RadioArea, bms.RadioBytes);
+        using var strings = Share(BmsMemory.StringArea, bms.StringBytes);
+        using var view = radios.CreateViewAccessor();
+
+        using var input = DInput.DirectInput8Create();
+        using var keyboard = input.CreateDevice(PredefinedDevice.SysKeyboard);
+        keyboard.SetDataFormat<RawKeyboardState>();
+        keyboard.SetCooperativeLevel(GetDesktopWindow(), CooperativeLevel.Background | CooperativeLevel.NonExclusive);
+        keyboard.Acquire();
+        var held = false;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Stop);
+        var game = Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                var state = keyboard.GetCurrentKeyboardState();
+                var down = state.IsPressed(Key.F14) && state.IsPressed(Key.LeftControl);
+                if (down != held) view.Write(196 + 8, held = down);
+                await Task.Delay(5, CancellationToken.None);
+            }
+        }, CancellationToken.None);
+
+        using var keys = new GuardedKeys(WindowsKeys.Set, Program);
+        var player = new FakeOutput(() => held);
+        var sender = new PushToTalkSender(BmsMemory.Windows, () => player, keys, () => true, _ => false);
+        Assert.Equal(keyFile, BmsMemory.Windows.KeyFile());
+        Assert.True(await sender.SendAsync(RadioName.Uhf, new short[48_000], Stop));
+        Assert.True(player.HeldThroughout);
+        await Task.Delay(100, Stop);
+        Assert.False(held);
+        output.WriteLine($"Ctrl + F14 is called {WindowsKeys.Name(new KeyPress(0x65, KeyModifiers.Ctrl))}, and Home {WindowsKeys.Name(new KeyPress(0xC7))}");
+
+        // Closing the pipe is what happens when NordoBMS crashes.
+        keys.Hold(new KeyPress(0x65, KeyModifiers.Ctrl), TimeSpan.FromMinutes(1));
+        await Until(() => held);
+        keys.Dispose();
+        await Until(() => !held);
+        await stop.CancelAsync();
+        await game;
+    }
+
+    [Fact]
+    public async Task The_key_comes_up_when_the_program_holding_it_is_killed()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
+        const int f15 = 0x7E;
+        var key = new KeyPress(0x66);
+        var script = $$"""
+            $info = [Diagnostics.ProcessStartInfo]::new('{{Program}}', '{{KeyGuard.Argument}}')
+            $info.RedirectStandardInput = $true; $info.UseShellExecute = $false
+            $guard = [Diagnostics.Process]::Start($info)
+            $guard.StandardInput.WriteLine('{{KeyGuard.HoldLine(key, TimeSpan.FromMinutes(1))}}'); $guard.StandardInput.Flush()
+            Write-Output 'holding'; Start-Sleep 60
+            """;
+        using var parent = Process.Start(new ProcessStartInfo("pwsh", ["-NoProfile", "-Command", script]) { RedirectStandardOutput = true })!;
+        Assert.Equal("holding", await parent.StandardOutput.ReadLineAsync(Stop));
+        WindowsKeys.Set(key, down: true);
+        await Until(() => GetAsyncKeyState(f15) < 0);
+        await Task.Delay(500, Stop);
+        Assert.True(GetAsyncKeyState(f15) < 0); // The guard waits for as long as it's needed.
+        var clock = Stopwatch.StartNew();
+        parent.Kill();
+        await Until(() => GetAsyncKeyState(f15) >= 0);
+        output.WriteLine($"The key came up {clock.ElapsedMilliseconds} ms after the program was killed");
+    }
+
+    /// <summary>Needs VB-CABLE, which the build machine installs.</summary>
+    [Fact]
+    public async Task Speech_goes_through_a_real_cable()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
+        if (!OperatingSystem.IsWindows()) return; // For the compiler.
+        using var service = CableService.ForWindows(() => new ReplySettings());
+        output.WriteLine($"Playback: {string.Join(", ", service.PlaybackDevices)}. Recording: {string.Join(", ", AudioDevice.Names(AudioDirection.Recording))}");
+        Assert.SkipWhen(service.Find() is null, "Needs a virtual audio cable.");
+        var (works, message) = await service.TestAsync();
+        Assert.True(works, message);
+
+        // A second device plays at real speed, so a 2 second reply takes about that long.
+        var clock = Stopwatch.StartNew();
+        await AudioDevice.Find(AudioDirection.Playback, service.Find()!.Value.Playback)!.PlayAsync(new short[96_000], Stop);
+        Assert.InRange(clock.ElapsedMilliseconds, 1800, 3000);
+    }
+
+    /// <summary>The sound test at the end of setup, with the real capture path and speech model.</summary>
+    [Fact]
+    public async Task The_sound_test_in_setup_passes()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
+        if (!OperatingSystem.IsWindows()) return; // For the compiler.
+        var folder = Environment.GetEnvironmentVariable("NORDO_MODELS");
+        Assert.SkipWhen(folder is null || AudioDevice.Names(AudioDirection.Playback).Count == 0, "Needs a sound device and NORDO_MODELS.");
+        var models = new ModelStore(folder, new HttpClient { Timeout = Timeout.InfiniteTimeSpan });
+        if (!models.Ready) await models.EnsureAsync(new Progress<DownloadProgress>(), Stop);
+        var result = await CaptureTest.RunAsync(models, 2, _ => { }, _ => { }, Stop);
+        output.WriteLine($"UHF: {result.Uhf}. VHF: {result.Vhf}. Guard: {result.Guard}. {result.Error}");
+        Assert.True(result.Passed);
+    }
+
+    private static CancellationToken Stop => TestContext.Current.CancellationToken;
+
+    private static string Program => Path.Combine(AppContext.BaseDirectory, "NordoBMS.exe");
+
+    private static async Task Until(Func<bool> ready)
+    {
+        for (var i = 0; i < 200 && !ready(); i++) await Task.Delay(25);
+        Assert.True(ready());
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static MemoryMappedFile Share(string name, byte[] bytes)
+    {
+        var file = MemoryMappedFile.CreateNew(name, bytes.Length);
+        using var view = file.CreateViewStream();
+        view.Write(bytes);
+        return file;
+    }
+
+    private sealed class FakeOutput(Func<bool> held) : IAudioOutput
+    {
+        public bool HeldThroughout { get; private set; } = true;
+
+        public async Task PlayAsync(short[] audio, CancellationToken ct)
+        {
+            for (var played = 0; played < audio.Length; played += 480)
+            {
+                HeldThroughout &= held();
+                await Task.Delay(10, ct);
+            }
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
 
     [DllImport("user32.dll")]
     private static extern void keybd_event(byte key, byte scan, uint flags, nuint extra);

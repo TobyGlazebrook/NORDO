@@ -84,6 +84,7 @@ public sealed class ReplyQueue(Func<string, short[]> speech, Func<IReplySender?>
             finally { if (!urgent) _lines[radio].Release(); }
         }
         catch (OperationCanceledException) { Report(ReplyState.Cancelled); }
+        catch (ReplyRefusedException e) { Report(ReplyState.Failed, e.Message); }
         catch (Exception e) { Report(ReplyState.Failed, $"The reply couldn't be spoken. {e.Message}"); }
         finally { Interlocked.Decrement(ref _pending); }
     }

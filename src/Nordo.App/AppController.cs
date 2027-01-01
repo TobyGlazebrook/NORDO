@@ -43,6 +43,9 @@ public sealed class AppController
     /// <summary>Null until <see cref="UseReplies"/>.</summary>
     public ReplyService? Replies { get; private set; }
 
+    /// <summary>Sends replies when the voice client can't be asked to directly.</summary>
+    public CableService? Cable { get; private set; }
+
     public BriefingStatus Briefing { get; private set; } = new(BriefingState.NotUsed);
 
     public event Action? StatusChanged;
@@ -85,7 +88,11 @@ public sealed class AppController
             Overlay.Notify("✗ The briefing couldn't be read. See NordoBMS for why.");
     }
 
-    public void UseReplies(ISpeechVoice voice, IButtonSource buttons) => Replies = new ReplyService(this, voice, buttons);
+    public void UseReplies(ISpeechVoice voice, IButtonSource buttons, CableService? cable = null)
+    {
+        Cable = cable;
+        Replies = new ReplyService(this, voice, buttons);
+    }
 
     public void Start()
     {
@@ -115,7 +122,7 @@ public sealed class AppController
                 await _running;
                 stop.Dispose();
             }
-            if (!_quitting && (IsRunning || Settings is { Replies.Enabled: true, VoiceClient: VoiceClient.OpenFreq })) Begin();
+            if (!_quitting && (IsRunning || Settings.Replies.Enabled)) Begin();
         }
         finally { _switching.Release(); }
     }
@@ -126,11 +133,12 @@ public sealed class AppController
         _quitting = true;
         Replies?.Dispose();
         await RestartAsync();
+        Cable?.Dispose();
     }
 
     private void Begin()
     {
-        var session = new CaptionSession(Settings, Models, Log, IsRunning);
+        var session = new CaptionSession(Settings, Models, Log, IsRunning, Cable is { } cable ? cable.CreateSender : null);
         session.StatusChanged += status => Dispatcher.UIThread.Post(() => SetStatus(status));
         session.CaptionChanged += caption => Dispatcher.UIThread.Post(() => Overlay.Show(caption));
         session.CaptionRemoved += id => Dispatcher.UIThread.Post(() => Overlay.Remove(id));

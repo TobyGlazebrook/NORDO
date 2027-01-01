@@ -16,7 +16,13 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        // Must come first: the installer runs the app briefly to finish installing and uninstalling.
+        if (args is [KeyGuard.Argument])
+        {
+            KeyGuard.Run(Console.In, key => WindowsKeys.Set(key, down: false));
+            return 0;
+        }
+
+        // Must come before anything else: the installer runs the app briefly to finish installing and uninstalling.
         var installer = VelopackApp.Build();
         if (OperatingSystem.IsWindows()) installer.OnBeforeUninstallFastCallback(_ => CleanUp());
         installer.Run();
@@ -45,6 +51,8 @@ internal static class Program
             var settings = new SettingsStore(AppPaths.Settings).Load();
             if (settings is { BmsFolder: { } folder, IvcOriginalOffset: { } original })
                 IvcSettings.Undo(new BmsInstall(folder).IvcSettingsFile, original);
+            if (settings is { BmsFolder: { } bms, IvcMicrophone: { } microphone })
+                IvcSettings.UndoMicrophone(new BmsInstall(bms).IvcSettingsFile, microphone);
             if (Directory.Exists(AppPaths.Models)) Directory.Delete(AppPaths.Models, recursive: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // Nothing useful can be shown here.

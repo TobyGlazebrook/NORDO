@@ -11,6 +11,7 @@ using Nordo.App;
 using Nordo.App.Platform;
 using Nordo.App.ViewModels;
 using Nordo.App.Views;
+using Nordo.Core.Audio;
 using Nordo.Core.Bms;
 using Nordo.Core.Captions;
 using Nordo.Core.Radio;
@@ -32,7 +33,19 @@ public sealed class AppTests : IDisposable
     private AppController Create() => new(new SettingsStore(Path.Combine(_folder, "settings.json")),
         new ModelStore(Path.Combine(_folder, "models"), new HttpClient()), new Log(Path.Combine(_folder, "nordo.log")));
 
-    private string FakeBms(string ivcSettings)
+    private CableService Cable()
+    {
+        var keys = Path.Combine(_folder, "BMS - Mine.key");
+        File.WriteAllText(keys, FakeBms.Keys);
+        var bms = new FakeBms(keys);
+        var sounds = new FakeSounds
+        {
+            Names = { [AudioDirection.Playback] = ["CABLE Input (VB-Audio Virtual Cable)"], [AudioDirection.Recording] = ["CABLE Output (VB-Audio Virtual Cable)"] },
+        };
+        return new CableService(() => new ReplySettings(), sounds, bms.Memory, bms, () => true);
+    }
+
+    private string FakeBmsFolder(string ivcSettings)
     {
         var folder = Path.Combine(_folder, "Falcon BMS 4.38");
         Directory.CreateDirectory(Path.Combine(folder, "User", "Briefings"));
@@ -44,8 +57,9 @@ public sealed class AppTests : IDisposable
     [Fact]
     public Task The_wizard_prepares_IVC_and_waits_for_the_model() => Session.Dispatch(() =>
     {
-        var folder = FakeBms("tone = 0\r\n#offset = 0\r\n");
+        var folder = FakeBmsFolder("tone = 0\r\n#capture = sound_device\r\n#offset = 0\r\n");
         var app = Create();
+        app.UseReplies(new FakeVoice(), new FakeButtons(), Cable());
         var main = new MainViewModel(app);
         var window = new MainWindow(app) { DataContext = main };
         window.Show();
@@ -84,6 +98,20 @@ public sealed class AppTests : IDisposable
         wizard.NextCommand.Execute(null);
         Assert.False(app.Overlay.IsMoving);
         Assert.Empty(app.Overlay.Lines);
+
+        Assert.Equal(WizardStep.Replies, wizard.Step);
+        wizard.WantsReplies = true;
+        Picture(window, "18-wizard-replies");
+        wizard.Cable.UseCableInIvcCommand.Execute(null);
+        Assert.Contains("✓ Done", wizard.Cable.IvcMessage);
+        wizard.Cable.UseCableInIvcCommand.Execute(null);
+        Assert.Equal("#capture = sound_device", app.Settings.IvcMicrophone?.Original);
+        Assert.Contains("capture = CABLE Output", File.ReadAllText(new BmsInstall(folder).IvcSettingsFile));
+        wizard.Cable.UndoIvcCommand.Execute(null);
+        Assert.DoesNotContain("CABLE", File.ReadAllText(new BmsInstall(folder).IvcSettingsFile));
+
+        wizard.NextCommand.Execute(null);
+        Assert.True(app.Settings.Replies.Enabled);
         wizard.ShowResult(new CaptureTestResult("Viper 2, bandit, 040, 25 miles, hot.", "Falcon 3, break left.", null));
         Picture(window, "7-test");
         window.Close();
@@ -92,7 +120,7 @@ public sealed class AppTests : IDisposable
     [Fact]
     public Task OpenFreq_skips_the_IVC_step() => Session.Dispatch(() =>
     {
-        var folder = FakeBms("");
+        var folder = FakeBmsFolder("");
         var wizard = new WizardViewModel(Create(), () => { });
         wizard.UseFolder(folder);
         wizard.UseOpenFreq = true;
@@ -332,7 +360,7 @@ public sealed class AppTests : IDisposable
     [Fact]
     public Task The_app_shows_when_a_briefing_is_printed() => Session.Dispatch(() =>
     {
-        var folder = FakeBms("");
+        var folder = FakeBmsFolder("");
         var file = Path.Combine(folder, "User", "Briefings", "briefing.txt");
         var app = Create();
         app.Update(s => s with { SetupComplete = true, BmsFolder = folder });
@@ -372,7 +400,7 @@ public sealed class AppTests : IDisposable
     [InlineData(13, BriefingState.Old)]
     public void A_briefing_from_an_earlier_day_is_old(int hours, BriefingState expected)
     {
-        var folder = FakeBms("");
+        var folder = FakeBmsFolder("");
         var file = Path.Combine(folder, "User", "Briefings", "briefing.txt");
         File.Copy(Path.Combine(AppContext.BaseDirectory, "briefing.txt"), file);
         var now = DateTime.Now;

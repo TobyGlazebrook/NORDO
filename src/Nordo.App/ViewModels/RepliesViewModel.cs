@@ -84,6 +84,7 @@ public sealed partial class RepliesViewModel : ObservableObject
     {
         _app = app;
         Voices = [DefaultVoice, .. WindowsVoice.Installed()];
+        Cable = new CableSetupViewModel(app);
         Load();
         app.StatusChanged += RefreshStatus;
         if (app.Replies is { } replies) replies.ConnectedChanged += RefreshStatus;
@@ -91,6 +92,7 @@ public sealed partial class RepliesViewModel : ObservableObject
     }
 
     public IReadOnlyList<string> Voices { get; }
+    public CableSetupViewModel Cable { get; }
     public ObservableCollection<BindRow> Buttons { get; } = [];
     public ObservableCollection<LayerRow> Layers { get; } = [];
 
@@ -105,6 +107,10 @@ public sealed partial class RepliesViewModel : ObservableObject
 
     [ObservableProperty]
     public partial double Speed { get; set; }
+
+    /// <summary>The modified OpenFreq sends replies itself, so it needs none of that.</summary>
+    [ObservableProperty]
+    public partial bool NeedsCable { get; set; }
 
     [ObservableProperty]
     public partial string Status { get; set; } = "";
@@ -217,6 +223,14 @@ public sealed partial class RepliesViewModel : ObservableObject
 
     private void Save(Func<ReplySettings, ReplySettings> change) => _app.Update(s => s with { Replies = change(s.Replies) });
 
+    /// <summary>Setup can change these settings too.</summary>
+    public void Reload()
+    {
+        Load();
+        Cable.Refresh();
+        RefreshStatus();
+    }
+
     private void Load()
     {
         _loading = true;
@@ -256,15 +270,20 @@ public sealed partial class RepliesViewModel : ObservableObject
         null => $"{job.Radio.ToString().ToUpperInvariant()}: {job.Phrase}",
     }, job, this);
 
-    private void RefreshStatus() => Status = true switch
+    private void RefreshStatus()
     {
-        _ when !_app.Settings.Replies.Enabled => "Spoken replies are off.",
-        _ when _app.Settings.VoiceClient != VoiceClient.OpenFreq => "Spoken replies only work with OpenFreq so far. Your voice client is set to IVC.",
-        _ when _app.Replies?.Connected == true => "✓ Connected to OpenFreq. Replies are ready.",
-        _ when _app.Status.State is Core.Captions.SessionState.Listening or Core.Captions.SessionState.RepliesOnly =>
-            "✗ This OpenFreq can't send replies. They need the modified OpenFreq described on the NordoBMS page on GitHub.",
-        _ => "Waiting for OpenFreq to start.",
-    };
+        var direct = _app.Replies?.Sender is OpenFreqAdapter;
+        var client = _app.Settings.VoiceClient == VoiceClient.Ivc ? "IVC" : "OpenFreq";
+        NeedsCable = !direct;
+        Status = true switch
+        {
+            _ when !_app.Settings.Replies.Enabled => "Spoken replies are off.",
+            _ when direct => "✓ Connected to OpenFreq. Replies are ready.",
+            _ when _app.Cable?.Find() is null => "✗ Replies need a virtual audio cable. Set it up below.",
+            _ when _app.Replies?.Connected == true => $"✓ {client} is running. Replies go through the cable.",
+            _ => $"Waiting for {client} to start.",
+        };
+    }
 }
 
 internal static class Reordering

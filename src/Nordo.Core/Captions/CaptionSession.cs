@@ -2,6 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using Nordo.Core.Audio;
 using Nordo.Core.Bms;
@@ -21,9 +22,12 @@ public sealed record SessionStatus(SessionState State, string Message, string? W
 /// Keeps captions running: waits for the voice client to start, listens to it, and waits again when it closes.
 /// </summary>
 /// <param name="captions">False to connect only for spoken replies, which needs no speech model.</param>
-public sealed class CaptionSession(Settings settings, ModelStore models, Log log, bool captions = true)
+/// <param name="throughBms">Makes something that can send replies through any voice client. It's given a way to tell whether someone is talking.</param>
+public sealed class CaptionSession(Settings settings, ModelStore models, Log log, bool captions = true,
+    Func<Func<RadioName, bool>, IReplySender>? throughBms = null, BmsMemory? memory = null)
 {
     public const string StoppedMessage = "Turn them on before you fly. NordoBMS then waits for your voice client and starts by itself.";
+    private static readonly TimeSpan RadiosEvery = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan OpenFreqStartup = TimeSpan.FromSeconds(10);
 
@@ -33,6 +37,8 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
     public event Action<long>? CaptionRemoved;
     /// <summary>What can send replies now, or null if nothing can.</summary>
     public event Action<IReplySender?>? ReplySenderChanged;
+
+    private readonly BmsMemory _memory = memory ?? BmsMemory.Windows;
 
     private BmsInstall? Bms => settings.BmsFolder is { } folder ? new BmsInstall(folder) : null;
 
@@ -87,21 +93,30 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         _ = Task.Run(() => WatchAsync(processId, briefingTime, stop), CancellationToken.None);
 
         Report(SessionState.Listening, $"Listening to {settings.ProcessName}.", layoutProblem);
-        if (adapter is OpenFreqAdapter openFreq)
+        var last = layoutProblem;
+        void Check(IReadOnlyList<CockpitRadio> radios)
         {
-            string? last = null;
-            openFreq.RadiosChanged += radios =>
-            {
-                var problem = CockpitRadio.Problem(radios);
-                if (problem == last) return;
-                last = problem;
-                Report(SessionState.Listening, $"Listening to {settings.ProcessName}.", problem);
-            };
+            var problem = CockpitRadio.Problem(radios) ?? layoutProblem;
+            if (problem == last) return;
+            last = problem;
+            Report(SessionState.Listening, $"Listening to {settings.ProcessName}.", problem);
         }
+        // The modified OpenFreq says which radios are on. For anything else, ask BMS.
+        if (adapter is OpenFreqAdapter openFreq) openFreq.RadiosChanged += Check;
+        else _ = Task.Run(() => WatchRadiosAsync(Check, stop), CancellationToken.None);
         log.Write($"Listening to {settings.ProcessName}. Adapter: {adapter.GetType().Name}. Radio labels: {adapter.Capabilities.HasFlag(RadioCapabilities.RadioLabels)}. Briefing: {briefing is not null}.");
 
-        ReplySenderChanged?.Invoke(adapter as IReplySender);
-        try { adapter.Run(pipeline.Accept, stop.Token); }
+        var talking = new ConcurrentDictionary<long, RadioName>();
+        ReplySenderChanged?.Invoke(adapter as IReplySender ?? Sender(radio => talking.Values.Any(r => r == radio || r == RadioName.Unknown)));
+        try
+        {
+            adapter.Run(radioEvent =>
+            {
+                if (radioEvent is CallStarted started) talking[started.CallId] = started.Radio;
+                else if (radioEvent is CallEnded or CallCancelled) talking.TryRemove(radioEvent.CallId, out _);
+                pipeline.Accept(radioEvent);
+            }, stop.Token);
+        }
         finally { ReplySenderChanged?.Invoke(null); }
         if (pipeline.Completion.IsFaulted) pipeline.Completion.GetAwaiter().GetResult();
         log.Write("Stopped listening.");
@@ -113,8 +128,10 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         using var adapter = ConnectCompanion(processId, null, ct);
         if (adapter is null)
         {
-            Report(SessionState.RepliesOnly, StoppedMessage, "Spoken replies need the modified OpenFreq. See the Replies tab.");
-            stop.Token.WaitHandle.WaitOne();
+            Report(SessionState.RepliesOnly, "Spoken replies are on.");
+            ReplySenderChanged?.Invoke(Sender(_ => false)); // Without captions, nothing hears other people talking.
+            try { stop.Token.WaitHandle.WaitOne(); }
+            finally { ReplySenderChanged?.Invoke(null); }
             return;
         }
         Report(SessionState.RepliesOnly, "Spoken replies are ready.");
@@ -122,6 +139,22 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         ReplySenderChanged?.Invoke(adapter);
         try { adapter.Run(_ => { }, stop.Token); }
         finally { ReplySenderChanged?.Invoke(null); }
+    }
+
+    private IReplySender? Sender(Func<RadioName, bool> busy) => settings.Replies.Enabled ? throughBms?.Invoke(busy) : null;
+
+    private async Task WatchRadiosAsync(Action<IReadOnlyList<CockpitRadio>> check, CancellationTokenSource stop)
+    {
+        try
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                // The menus don't say what the cockpit will be like, and IVC can keep this memory after BMS has closed.
+                check(_memory.KeyFile() is not null && _memory.Cockpit() is { InCockpit: true } cockpit ? cockpit.Radios : []);
+                await Task.Delay(RadiosEvery, stop.Token);
+            }
+        }
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException) { }
     }
 
     /// <returns>Null if this OpenFreq doesn't have the companion link.</returns>

@@ -87,6 +87,13 @@
           <TextBlock Text="Receiving: someone has started talking and there are no words yet." />
         </StackPanel>
 
+        <StackPanel Spacing="12" IsVisible="{Binding IsReplies}">
+          <TextBlock Text="NordoBMS can speak for you. You press a button, choose a phrase, and it's said on the radio. Skip this if you talk for yourself." />
+          <CheckBox IsChecked="{Binding WantsReplies}" Content="Turn on spoken replies" />
+          <v:CableSetupView DataContext="{Binding Cable}" IsVisible="{Binding $parent[UserControl].((vm:WizardViewModel)DataContext).WantsReplies}" />
+          <TextBlock Classes="note" IsVisible="{Binding WantsReplies}" Text="When setup is finished, choose your buttons and phrases on the Replies tab." />
+        </StackPanel>
+
         <StackPanel Spacing="12" IsVisible="{Binding IsTest}">
           <TextBlock Text="This plays three sample calls and captions them exactly as it will in the game. One is on UHF, one on VHF and one on Guard." />
           <Button Classes="accent" Content="Run the test" Command="{Binding RunTestCommand}" />

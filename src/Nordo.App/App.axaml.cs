@@ -33,7 +33,7 @@ public sealed class App : Application
         var app = new AppController(new SettingsStore(AppPaths.Settings), models, log);
         var overlay = new OverlayWindow(app);
         overlay.Show();
-        app.UseReplies(new WindowsVoice(() => app.Settings.Replies), new WindowsButtons(overlay.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero, log.Write));
+        app.UseReplies(new WindowsVoice(() => app.Settings.Replies), new WindowsButtons(overlay.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero, log.Write), CableService.ForWindows(() => app.Settings.Replies));
 
         // Closing the window leaves captions running in the tray, so quitting has to be chosen.
         desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;

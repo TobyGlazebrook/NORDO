@@ -14,6 +14,10 @@
       <CheckBox IsChecked="{Binding Enabled}" Content="Turn on spoken replies" />
       <TextBlock Text="{Binding Status}" AutomationProperties.LiveSetting="Polite" />
 
+      <Expander Header="Set up the cable and keys" IsVisible="{Binding NeedsCable}" HorizontalAlignment="Stretch">
+        <v:CableSetupView DataContext="{Binding Cable}" />
+      </Expander>
+
       <TextBlock Classes="heading" Text="Buttons" />
       <TextBlock Classes="note" Text="A hat switch suits the four menu directions. Avoid buttons that BMS already uses, because BMS still sees them." />
       <ItemsControl ItemsSource="{Binding Buttons}">

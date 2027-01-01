@@ -41,6 +41,8 @@ public sealed class ReplyService : IDisposable
 
     public bool Connected => _sender is not null;
 
+    internal IReplySender? Sender => _sender;
+
     internal void SetSender(IReplySender? sender)
     {
         _sender = sender;

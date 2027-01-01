@@ -13,7 +13,7 @@ using Nordo.Core.Speech;
 
 namespace Nordo.App.ViewModels;
 
-public enum WizardStep { Welcome, FindBms, VoiceClient, PrepareIvc, SpeechModel, Overlay, Test }
+public enum WizardStep { Welcome, FindBms, VoiceClient, PrepareIvc, SpeechModel, Overlay, Replies, Test }
 
 /// <summary>Walks through setup. Each step can be repeated safely, and every result is shown rather than heard.</summary>
 public sealed partial class WizardViewModel : ObservableObject
@@ -33,6 +33,8 @@ public sealed partial class WizardViewModel : ObservableObject
         UseIvc = app.Settings.VoiceClient == VoiceClient.Ivc;
         OpenFreqProcess = app.Settings.OpenFreqProcess;
         FontSize = app.Settings.Overlay.FontSize;
+        WantsReplies = app.Settings.Replies.Enabled;
+        Cable = new CableSetupViewModel(app);
         ModelReady = app.Models.Ready;
         // The overlay's text size can also be changed by scrolling over it.
         app.Overlay.PropertyChanged += (_, e) =>
@@ -41,11 +43,16 @@ public sealed partial class WizardViewModel : ObservableObject
         };
     }
 
+    public CableSetupViewModel Cable { get; }
+
+    [ObservableProperty]
+    public partial bool WantsReplies { get; set; }
+
     public ObservableCollection<BmsInstall> Installs { get; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsWelcome), nameof(IsFindBms), nameof(IsVoiceClient), nameof(IsPrepareIvc),
-        nameof(IsSpeechModel), nameof(IsOverlay), nameof(IsTest), nameof(Progress), nameof(NextText), nameof(StepTitle))]
+        nameof(IsSpeechModel), nameof(IsOverlay), nameof(IsReplies), nameof(IsTest), nameof(Progress), nameof(NextText), nameof(StepTitle))]
     [NotifyCanExecuteChangedFor(nameof(NextCommand), nameof(BackCommand))]
     public partial WizardStep Step { get; set; }
 
@@ -55,6 +62,7 @@ public sealed partial class WizardViewModel : ObservableObject
     public bool IsPrepareIvc => Step == WizardStep.PrepareIvc;
     public bool IsSpeechModel => Step == WizardStep.SpeechModel;
     public bool IsOverlay => Step == WizardStep.Overlay;
+    public bool IsReplies => Step == WizardStep.Replies;
     public bool IsTest => Step == WizardStep.Test;
 
     private List<WizardStep> Steps =>
@@ -71,6 +79,7 @@ public sealed partial class WizardViewModel : ObservableObject
         WizardStep.PrepareIvc => "Show which radio is talking",
         WizardStep.SpeechModel => "Download the speech model",
         WizardStep.Overlay => "Place the captions",
+        WizardStep.Replies => "Talk without a microphone (optional)",
         _ => "Test everything",
     };
 
@@ -177,6 +186,7 @@ public sealed partial class WizardViewModel : ObservableObject
         {
             BmsFolder = SelectedInstall?.Folder,
             VoiceClient = UseIvc ? VoiceClient.Ivc : VoiceClient.OpenFreq,
+            Replies = s.Replies with { Enabled = WantsReplies },
             OpenFreqProcess = ProgramName(OpenFreqProcess) is { Length: > 0 } name ? name : s.OpenFreqProcess,
         });
         if (Step != WizardStep.Overlay) return;
@@ -199,6 +209,9 @@ public sealed partial class WizardViewModel : ObservableObject
                 await _app.StopAsync();
                 _app.Overlay.ShowSamples();
                 _app.Overlay.IsMoving = true;
+                break;
+            case WizardStep.Replies:
+                Cable.Refresh();
                 break;
         }
     }

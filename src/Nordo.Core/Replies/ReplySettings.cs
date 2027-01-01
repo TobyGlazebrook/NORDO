@@ -19,6 +19,9 @@ public sealed record ReplySettings
     /// <summary>From -10 to 10.</summary>
     public int Speed { get; init; }
 
+    /// <summary>The virtual audio cable to play into. Null to look for one.</summary>
+    public string? Cable { get; init; }
+
     public ReplySettings Checked() => this with
     {
         Phrases = (Phrases ?? PhraseSet.Starter).Checked(),
