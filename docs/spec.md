@@ -217,7 +217,7 @@ Accuracy on real radio audio is the largest risk, which is why it is tested firs
 **Open questions**
 
 - [ ] Does IVC’s `radio-log.txt` name who is transmitting? If so, it replaces voice matching on IVC.
-- [ ] Does `offset = 2` separate the radios fully, or only partly?
+- [x] Does `offset = 2` separate the radios fully, or only partly? Only partly: about 5 dB between the ears in the first IVC test. Labels were right, but overlapping calls need the leak removed.
 - [ ] Does turning a cockpit radio down reduce the captured audio, and by how much?
 - [ ] Can Windows 10 be supported? Microsoft lists [build 20348](https://learn.microsoft.com/en-us/windows/win32/api/audioclientactivationparams/ns-audioclientactivationparams-audioclient_process_loopback_params) as the minimum for per-process capture, which is newer than consumer Windows 10. Plan for Windows 11 and test Windows 10.
 - [ ] Would OpenFreq’s maintainers accept a local audio interface?
