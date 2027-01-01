@@ -17,6 +17,7 @@ const string usage = """
     Options:
       --engine     parakeet (default), parakeet-biased, whisper, zipformer, or all to compare them
       --process    process to listen to; use the OpenFreq client's process name for OpenFreq
+      --leak       remove this much leak between the ears, in dB, as IVC separates the radios only partly
       --record     save the audio to recordings/ (get everyone's agreement first)
       --expect     text file of what was really said, in order
       --threads    CPU threads for recognition (default 2)
@@ -69,7 +70,7 @@ static async Task<int> RunLive(Options options, CancellationToken ct)
     var processId = FindProcess(options.Process);
     var (models, engines) = await Load(options, ct);
     using var captioner = new Captioner(engines, live: true);
-    using var splitter = new RadioSplitter(models.Vad, captioner.Add);
+    using var splitter = new RadioSplitter(models.Vad, captioner.Add, options.Leak);
     using var loopback = new ProcessLoopback(processId);
 
     WavWriter? recording = null;
@@ -130,7 +131,7 @@ static async Task<int> RunFile(Options options, CancellationToken ct)
 
     var (models, engines) = await Load(options, ct);
     using var captioner = new Captioner(engines, live: false);
-    using var splitter = new RadioSplitter(models.Vad, captioner.Add);
+    using var splitter = new RadioSplitter(models.Vad, captioner.Add, options.Leak);
     splitter.Accept(audio);
     splitter.Flush();
     await captioner.FinishAsync();
@@ -181,7 +182,7 @@ static void Summarise(Captioner captioner)
 
     Console.WriteLine("\nCalls per radio:");
     foreach (var group in captioner.Calls.GroupBy(c => c.Radio).OrderBy(g => g.Key))
-        Console.WriteLine($"  {group.Key,-10} {group.Count()} calls, ears typically differ by {Math.Min(Median(group.Select(c => c.Separation)), 99):F0} dB");
+        Console.WriteLine($"  {group.Key,-10} {group.Count()} calls, ears typically differ by {Math.Min(Median(group.Select(c => c.Separation)), 99):F1} dB");
 
     Console.WriteLine("\nSpeed:");
     foreach (var s in captioner.Results)

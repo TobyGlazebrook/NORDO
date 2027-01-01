@@ -53,7 +53,7 @@ internal sealed class Captioner : IDisposable
             Calls.Add(call);
             Console.WriteLine();
             Console.WriteLine($"{TimeSpan.FromSeconds(call.Start):mm\\:ss\\.f}  [{Label(call.Radio)}]  " +
-                              $"{call.Seconds:F1} s, ears differ by {Math.Min(call.Separation, 99):F0} dB");
+                              $"{call.Seconds:F1} s, ears differ by {Math.Min(call.Separation, 99):F1} dB");
 
             foreach (var s in _stats)
             {

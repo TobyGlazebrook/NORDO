@@ -16,7 +16,7 @@
 
   <ItemGroup>
     <!-- Compiled in directly, so the tests need no speech models or native libraries. -->
-    <Compile Include="../spike/src/Briefing.cs;../spike/src/Score.cs" LinkBase="Spike" />
+    <Compile Include="../spike/src/Briefing.cs;../spike/src/LeakRemover.cs;../spike/src/Score.cs" LinkBase="Spike" />
     <None Include="../spike/samples/briefing.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

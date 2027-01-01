@@ -116,6 +116,9 @@ record SpeakerGuess(string Id, string? Name, float Confidence);
 **IVC** ([BMS Technical Manual, section 6.4](https://cdn.falcon-bms.com/docs/4.38/BMS-Technical-Manual.pdf))
 
 - `offset = 2` places UHF on the left and VHF on the right. Guard stays in the centre.
+- `offset` only accepts 0, 1 or 2. At 2, each call is still about 5 dB quieter in the other ear, so the app has to remove the leak itself.
+- By default (`outsiders = seat`), a pilot in the 3D world can't hear anyone who isn't seated in a flight in the same game. `outsiders = all` lets them through.
+- `-i NAME` starts IVC with a different settings file, which could avoid changing the user's own. BMS ignores it if it relaunches IVC itself, and uses `IVC Client.ini`.
 - `nofx` and lower hiss and hum levels give speech recognition cleaner audio.
 - In the 3D world IVC is half duplex: incoming audio is muted while the pilot transmits. A call that arrives during a spoken reply can’t be captioned, so replies should be short.
 - The `log` option writes a debugging file, `radio-log.txt`. The manual doesn’t say whether it names who is transmitting.

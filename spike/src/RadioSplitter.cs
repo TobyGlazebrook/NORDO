@@ -33,16 +33,19 @@ internal sealed class RadioSplitter : IDisposable
     private readonly Channel _left;
     private readonly Channel _right;
     private readonly Action<Call> _onCall;
+    private readonly LeakRemover? _leakRemover;
 
-    public RadioSplitter(string vadModel, Action<Call> onCall)
+    public RadioSplitter(string vadModel, Action<Call> onCall, double? leak = null)
     {
         _left = new Channel(vadModel);
         _right = new Channel(vadModel);
         _onCall = onCall;
+        if (leak is { } decibels) _leakRemover = new LeakRemover(decibels);
     }
 
     public void Accept(short[] stereo)
     {
+        if (_leakRemover is not null) stereo = _leakRemover.Process(stereo);
         // Small steps keep the two ears in step and the timing honest, however large the block.
         const int step = 960 * 2;
         for (var at = 0; at < stereo.Length; at += step)

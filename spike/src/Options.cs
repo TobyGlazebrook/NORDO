@@ -15,6 +15,8 @@ internal sealed record Options
     public string? Callsigns { get; set; }
     public string? Briefing { get; set; }
     public float Bias { get; set; } = 1.5f;
+    /// <summary>How much quieter a call is in the wrong ear, in dB. Null leaves the audio as it is.</summary>
+    public double? Leak { get; set; }
     public int Threads { get; set; } = 2;
     public bool Record { get; set; }
 
@@ -53,6 +55,11 @@ internal sealed record Options
                     options.Bias = float.TryParse(Value(), System.Globalization.CultureInfo.InvariantCulture, out var bias)
                                    && float.IsFinite(bias) && bias > 0
                         ? bias : throw new ArgumentException("--bias needs a number above 0.");
+                    break;
+                case "--leak":
+                    options.Leak = double.TryParse(Value(), System.Globalization.CultureInfo.InvariantCulture, out var leak)
+                                   && leak is >= 1 and <= 60
+                        ? leak : throw new ArgumentException("--leak needs a number from 1 to 60.");
                     break;
                 case "--threads":
                     options.Threads = int.TryParse(Value(), out var n) && n > 0
