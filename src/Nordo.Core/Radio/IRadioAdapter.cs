@@ -47,7 +47,7 @@ public sealed class GenericAdapter(IAudioSource source, string vadModel, StereoL
         // Process on another thread, so nothing delays the capture loop and drops audio.
         using var blocks = new System.Collections.Concurrent.BlockingCollection<(short[] Sound, long At)>();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var processing = Task.Run(() =>
+        var processing = Task.Factory.StartNew(() =>
         {
             try
             {
@@ -63,7 +63,7 @@ public sealed class GenericAdapter(IAudioSource source, string vadModel, StereoL
                 stop.Cancel(); // Don't keep listening with nothing being captioned.
                 throw;
             }
-        }, CancellationToken.None);
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
         try
         {

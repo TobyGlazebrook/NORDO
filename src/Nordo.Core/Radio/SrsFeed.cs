@@ -27,11 +27,13 @@ internal sealed class SrsFeed : IDisposable
 
     private readonly UdpClient _socket;
     private readonly SrsTransmissions _heard;
+    private volatile bool _closed;
 
     private SrsFeed(UdpClient socket, SrsTransmissions heard)
     {
         (_socket, _heard) = (socket, heard);
-        _ = Task.Run(ListenAsync);
+        // A thread of its own, because each report is timed when it's read, and shared threads can all be busy.
+        new Thread(Listen) { IsBackground = true, Name = "SimpleRadio reports", Priority = ThreadPriority.AboveNormal }.Start();
     }
 
     /// <returns>Null if another program is using the port.</returns>
@@ -42,19 +44,24 @@ internal sealed class SrsFeed : IDisposable
         catch (SocketException) { return null; }
     }
 
-    public void Dispose() => _socket.Dispose();
-
-    private async Task ListenAsync()
+    public void Dispose()
     {
+        _closed = true;
+        _socket.Dispose();
+    }
+
+    private void Listen()
+    {
+        var sender = new IPEndPoint(IPAddress.Any, 0);
         while (true)
         {
             try
             {
-                var message = await _socket.ReceiveAsync();
-                if (Parse(message.Buffer) is { } now) _heard.Add(Environment.TickCount64, now);
+                var message = _socket.Receive(ref sender);
+                if (Parse(message) is { } now) _heard.Add(Environment.TickCount64, now);
             }
             catch (ObjectDisposedException) { return; }
-            catch (SocketException) when (_socket.Client is null) { return; }
+            catch (SocketException) when (_closed) { return; }
             catch (SocketException) { } // One bad message. The next will be along shortly.
         }
     }

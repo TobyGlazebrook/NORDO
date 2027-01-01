@@ -82,6 +82,24 @@ public class SrsTests
         Assert.Null(SrsFeed.TryOpen(new SrsTransmissions(), ((IPEndPoint)panel.Client.LocalEndPoint!).Port));
     }
 
+    /// <summary>A report is timed when it's read, so a late one would go to the wrong call.</summary>
+    [Fact]
+    public void Hears_reports_on_time_when_shared_threads_are_busy()
+    {
+        var port = FreePort();
+        var heard = new SrsTransmissions();
+        using var feed = SrsFeed.TryOpen(heard, port);
+        using var srs = new FakeSrs(port);
+        var busy = new ManualResetEventSlim(); // Not disposed, as some may still be waiting on it.
+        for (var i = 0; i < 200; i++) ThreadPool.QueueUserWorkItem(_ => busy.Wait(5000));
+        try
+        {
+            srs.Send((1, false, Viper, "Viper 2"));
+            Assert.True(SpinWait.SpinUntil(() => heard.Latest(0, long.MaxValue) is not null, 1000));
+        }
+        finally { busy.Set(); }
+    }
+
     [Fact]
     public void Is_chosen_for_anyone_who_had_picked_it_as_another_app()
     {
