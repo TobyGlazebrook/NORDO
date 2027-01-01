@@ -30,11 +30,14 @@ public class EndToEndTests
     public void Captions_every_sample_call_on_the_right_radio(double? leak)
     {
         Assert.SkipWhen(Folder is null, "NORDO_MODELS is not set.");
-        var (captions, _) = Caption(leak is { } db ? Leak(Sample(), db) : Sample(), new StereoLayout(true, LeakDecibels: leak));
+        var (captions, removed) = Caption(leak is { } db ? Leak(Sample(), db) : Sample(), new StereoLayout(true, LeakDecibels: leak));
 
+        captions.RemoveAll(c => removed.Contains(c.Id));
         var finals = captions.Where(c => c.State == CaptionState.Final).OrderBy(c => c.Id).ToList();
         // The last two overlap, on different radios.
         Assert.Equal("UVUUVGVUV", string.Concat(finals.Select(c => c.Radio.ToString()[0])));
+        // The label shown while someone is talking is right too.
+        Assert.All(captions, c => Assert.Equal(finals.Single(f => f.Id == c.Id).Radio, c.Radio));
         Assert.StartsWith("Viper", finals[0].Text);
         Assert.Contains("tally two visual press", finals[^1].Text.Replace(",", ""), StringComparison.OrdinalIgnoreCase);
     }

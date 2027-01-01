@@ -25,6 +25,7 @@ internal sealed class CallTracker : IDisposable
     // A centred call is near-identical in both ears. Two calls bleeding into each other are only fairly alike.
     private const double Centred = 0.9;
     private const double CentredDb = 3;
+    private const double Silent = 0.001; // -60 dB. IVC's quietest speech is about -50.
 
     private readonly Ear[] _ears;
     private readonly StereoLayout _layout;
@@ -96,6 +97,7 @@ internal sealed class CallTracker : IDisposable
     {
         // Judge the radio on the last moment of sound. If it's a copy of a call in the other ear, keep checking,
         // because a separate call may still start underneath it.
+        if (Rms(ear.Read(ear.Total - Rate / 4, ear.Total)) < Silent) return; // A call that's ending has nothing left to compare.
         var radio = Identify(ear, ear.Total - Rate / 4, ear.Total);
         if (radio is null || (radio == _centred && Other(ear)?.Live?.Radio == _centred)) return;
 

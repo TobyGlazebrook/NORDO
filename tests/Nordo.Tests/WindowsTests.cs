@@ -20,7 +20,12 @@ using Xunit;
 
 namespace Nordo.Tests;
 
+/// <summary>Real sound and key presses can't wait for a busy machine, so nothing else runs beside them.</summary>
+[CollectionDefinition(nameof(RealTime), DisableParallelization = true)]
+public sealed class RealTime;
+
 /// <summary>Uses the real Windows voices and keyboard, so these run only there.</summary>
+[Collection(nameof(RealTime))]
 public class WindowsTests(ITestOutputHelper output)
 {
     [Fact]
