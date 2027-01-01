@@ -739,6 +739,7 @@ public sealed class AppTests : IDisposable
         await cable.SetSpareKeyCommand.ExecuteAsync(null);
         Assert.Equal(CableService.SpareKey.Code, app.Settings.Replies.SrsKey);
         Assert.Contains("pressed F13", cable.SrsKeyStatus);
+        Assert.Contains("show F11", cable.SrsKeyStatus);
         Assert.Equal(1, keys.Presses);
 
         using var reports = FakeSrs.Repeat(() => srs.Send());

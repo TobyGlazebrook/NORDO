@@ -170,7 +170,7 @@ Joining the SRS server as a second client was considered instead. It would give 
 
 Spoken replies to SRS use its push-to-talk key and a virtual audio cable, as with IVC. They share the code that holds and releases the key (`PushToTalkSender`), and `SrsTransmitter` is the part for SRS. The same JSON says which radio is selected and whether it's transmitting, which confirms that the key worked. Three things differ from BMS:
 
-- SRS saves keys in settings profiles and doesn't say which is in use, so the pilot tells NordoBMS the key. NordoBMS can also press F13 while SRS waits for a new key.
+- SRS saves keys in settings profiles and doesn't say which is in use, so the pilot tells NordoBMS the key. NordoBMS can also press F13 while SRS waits for a new key. SRS then shows "F11": it saves the key's place in a list (87) and names it as if that were the key's code. It listens for the right key.
 - SRS has one push-to-talk button, which talks on the selected radio. So there is one menu button, and the menu names the radio. Choosing a radio from NordoBMS would need SRS's radio keys and its "Radio Switch works as Push To Talk" setting.
 - DCS or SRS must be in front, so the key can't land in another program. SRS itself reads keys from behind other windows.
 

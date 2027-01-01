@@ -43,7 +43,7 @@
     </StackPanel>
     <StackPanel Spacing="10" IsVisible="{Binding IsSrs}">
       <TextBlock Classes="heading" Text="{Binding SrsHeading}" />
-      <TextBlock Text="SimpleRadio needs a keyboard key for Push To Talk. F13 is a good choice, because it isn't on most keyboards. NordoBMS can press it while SimpleRadio is waiting for a key." />
+      <TextBlock Text="SimpleRadio needs a keyboard key for Push To Talk. F13 is a good choice, because it isn't on most keyboards. NordoBMS can press it while SimpleRadio is waiting for a key. SimpleRadio will call it F11, which is a mistake in the name it shows, not in the key." />
       <WrapPanel ItemSpacing="10" LineSpacing="10">
         <Button Content="Set F13 for me" Command="{Binding SetSpareKeyCommand}" />
         <Button Content="I already have a key" Command="{Binding ChooseSrsKeyCommand}" />

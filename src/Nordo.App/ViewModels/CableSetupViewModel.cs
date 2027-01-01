@@ -141,6 +141,10 @@ public sealed partial class CableSetupViewModel : ObservableObject
         else SaveSrsKey(key);
     }
 
+    // SimpleRadio saves a key's place in its list, then shows the name of the key with that number. F13 is 87th, and F11 is number 87.
+    private const string SpareKeyPressed =
+        "✓ NordoBMS pressed F13. SimpleRadio should now show F11 beside Push To Talk - PTT. That's F13: SimpleRadio shows the wrong name for it. If it shows anything else, try again.";
+
     /// <summary>SimpleRadio takes the next key it sees, so NordoBMS can press one that isn't on the keyboard.</summary>
     [RelayCommand(CanExecute = nameof(CanSetKey))]
     private async Task SetSpareKey()
@@ -161,7 +165,7 @@ public sealed partial class CableSetupViewModel : ObservableObject
             }
             await service.PressSpareKeyAsync();
             SaveSrsKey(CableService.SpareKey);
-            SrsKeyStatus = "✓ NordoBMS pressed F13. Check that SimpleRadio now shows a key beside Push To Talk - PTT. If not, try again.";
+            SrsKeyStatus = SpareKeyPressed;
         }
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or IOException) { SrsKeyStatus = $"✗ F13 couldn't be pressed. {e.Message}"; }
         finally { IsSettingKey = false; }
