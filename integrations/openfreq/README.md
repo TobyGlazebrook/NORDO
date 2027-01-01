@@ -20,6 +20,8 @@ Use your server's version, because OpenFreq refuses a client whose first two ver
 
 Close your usual OpenFreq and run the one this builds. To keep your settings, copy `OpenFreq.Client.json` into the new folder. In NordoBMS, choose OpenFreq as the voice client; it finds the link by itself.
 
+The link also works in OpenFreq's Linux client, which has no BMS radios to report. NordoBMS only runs on Windows, so the ordinary client is enough on a Linux PC.
+
 ## How it works
 
 - It's a named pipe, `OpenFreq.Companion`, that only the same Windows user can open. Nothing is opened on the network.

@@ -25,3 +25,19 @@ jobs:
         run: ./integrations/openfreq/Build-OpenFreq.ps1 -Source "$env:RUNNER_TEMP/openfreq" -Output "$env:RUNNER_TEMP/client"
       - name: Run OpenFreq's tests, including the link's
         run: dotnet test "${{ runner.temp }}/openfreq/OpenFreq.Client.Tests"
+
+  # The link must work on Linux too, because OpenFreq's client runs there.
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Patch OpenFreq and run its client's tests
+        run: |
+          git config --global url.https://github.com/.insteadOf git@github.com:
+          git clone --quiet --depth 1 --branch v1.2.4 --recurse-submodules https://github.com/UOAF/OpenFreq.git "$RUNNER_TEMP/openfreq"
+          git -C "$RUNNER_TEMP/openfreq" apply "$GITHUB_WORKSPACE/integrations/openfreq/companion-link.patch"
+          dotnet test "$RUNNER_TEMP/openfreq/OpenFreq.Client.Tests"

@@ -1,9 +1,9 @@
 diff --git a/OpenFreq.Client.Tests/CompanionServiceTests.cs b/OpenFreq.Client.Tests/CompanionServiceTests.cs
 new file mode 100644
-index 0000000..1e619b5
+index 0000000..efc1f0f
 --- /dev/null
 +++ b/OpenFreq.Client.Tests/CompanionServiceTests.cs
-@@ -0,0 +1,228 @@
+@@ -0,0 +1,254 @@
 +using System.Buffers.Binary;
 +using System.IO.Pipes;
 +using System.Reflection;
@@ -12,7 +12,9 @@ index 0000000..1e619b5
 +using System.Text.Json;
 +using FalconBmsDataService.Models;
 +using FalconRadioService.Models;
++using Microsoft.Extensions.DependencyInjection;
 +using Microsoft.Extensions.Logging.Abstractions;
++using OpenFreq.Client.Services;
 +using OpenFreq.Common;
 +using OpenFreqAudio;
 +using OpenFreqAudio.TerrainSampling;
@@ -121,6 +123,30 @@ index 0000000..1e619b5
 +
 +        Assert.Equal("Open", Split((await ReadAsync('A')).Payload).Header.GetProperty("name").GetString());
 +        Assert.Equal("Last", Split((await ReadAsync('A')).Payload).Header.GetProperty("name").GetString());
++    }
++
++    /// <summary>GCI mode has no BMS radios, and on Linux there is no BMS at all.</summary>
++    [Fact]
++    public async Task WithoutBms_VoiceAndRepliesUseTheFrequency()
++    {
++        using var logging = new ServiceCollection().AddLogging().BuildServiceProvider();
++        using var radio = ActivatorUtilities.CreateInstance<FalconRadioSharedMemoryService>(logging);
++        using var companion = new CompanionService(_h.Service, radio, NullLogger<CompanionService>.Instance, _pipeName + ".Gci");
++        companion.Start();
++        await _pipe.DisposeAsync();
++        _pipe = new NamedPipeClientStream(".", _pipeName + ".Gci", PipeDirection.InOut, PipeOptions.Asynchronous);
++        await _pipe.ConnectAsync(5000);
++
++        var radios = Header((await ReadAsync('S')).Payload).GetProperty("radios").EnumerateArray();
++        Assert.DoesNotContain(radios, r => r.GetProperty("on").GetBoolean());
++
++        Receive("p1", "Viper 2", Uhf, [1, 2, -3]);
++        var (header, _) = Split((await ReadAsync('A')).Payload);
++        Assert.Equal(Uhf, header.GetProperty("khz").GetInt32());
++        Assert.Equal(JsonValueKind.Null, header.GetProperty("radio").ValueKind);
++
++        await WriteAsync('R', $$"""{"id":7,"khz":{{Uhf}}}""", new short[960]);
++        Assert.Equal((7, true), Done((await ReadAsync('D')).Payload));
 +    }
 +
 +    /// <summary>The pilot's own voice matters more than a reply, and must carry on after it.</summary>
@@ -548,6 +574,22 @@ index 0000000..32d560c
 +[JsonSerializable(typeof(CompanionReply))]
 +[JsonSerializable(typeof(CompanionReplyDone))]
 +internal sealed partial class CompanionJson : JsonSerializerContext;
+diff --git a/OpenFreq.Client/Services/FalconRadioSharedMemoryService.cs b/OpenFreq.Client/Services/FalconRadioSharedMemoryService.cs
+index 1c90686..ac8c93e 100644
+--- a/OpenFreq.Client/Services/FalconRadioSharedMemoryService.cs
++++ b/OpenFreq.Client/Services/FalconRadioSharedMemoryService.cs
+@@ -792,10 +792,7 @@ public class FalconRadioSharedMemoryService : IFalconRadioSharedMemoryService
+ {
+     public bool HasConflict => false;
+     public string? LogbookName { get; }
+-    public RadioChannel? GetRadioChannel(RadioType radioType)
+-    {
+-        throw new NotImplementedException();
+-    }
++    public RadioChannel? GetRadioChannel(RadioType radioType) => null;
+ 
+     public ConnectionParameters? ConnectionParameters { get; }
+     public int? IntercomVolume { get; }
 diff --git a/OpenFreq.Client/Services/Interfaces/IOpenFreqService.cs b/OpenFreq.Client/Services/Interfaces/IOpenFreqService.cs
 index 660e131..a20f5bc 100644
 --- a/OpenFreq.Client/Services/Interfaces/IOpenFreqService.cs
