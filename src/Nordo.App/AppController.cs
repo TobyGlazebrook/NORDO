@@ -135,6 +135,8 @@ public sealed class AppController
 
     private void SetStatus(SessionStatus status)
     {
+        // Something changed while flying, so say it where the pilot is looking.
+        if (Status.State == SessionState.Listening && status is { State: SessionState.Listening, Warning: { } warning }) Overlay.Notify($"✗ {warning}");
         Status = status;
         StatusChanged?.Invoke();
     }

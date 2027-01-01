@@ -14,10 +14,10 @@ namespace Nordo.Tests;
 /// <summary>Runs the real models on the sample calls. Skipped unless NORDO_MODELS names a folder holding them.</summary>
 public class EndToEndTests
 {
-    private static readonly string? Folder = Environment.GetEnvironmentVariable("NORDO_MODELS");
+    internal static readonly string? Folder = Environment.GetEnvironmentVariable("NORDO_MODELS");
 
     // Downloads them the first time, the same way the wizard does.
-    private static readonly Lazy<ModelStore> Models = new(() =>
+    internal static readonly Lazy<ModelStore> Models = new(() =>
     {
         var store = new ModelStore(Folder!, new HttpClient { Timeout = Timeout.InfiniteTimeSpan });
         store.EnsureAsync(new Progress<DownloadProgress>(), CancellationToken.None).GetAwaiter().GetResult();

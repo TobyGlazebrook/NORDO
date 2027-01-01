@@ -31,7 +31,8 @@ internal sealed class CallTracker : IDisposable
     private readonly RadioName _centred; // What a call heard equally in both ears is called.
     private readonly LeakRemover? _leakRemover;
     private readonly Action<RadioEvent> _onEvent;
-    private long _nextId = 1;
+    // Shared, so calls from another speaker or an earlier session can't be taken for the same one.
+    private static long s_lastId;
 
     public CallTracker(string vadModel, StereoLayout layout, Action<RadioEvent> onEvent)
     {
@@ -98,7 +99,7 @@ internal sealed class CallTracker : IDisposable
         var radio = Identify(ear, ear.Total - Rate / 4, ear.Total);
         if (radio is null || (radio == _centred && Other(ear)?.Live?.Radio == _centred)) return;
 
-        ear.Live = new LiveCall(_nextId++, radio.Value, Math.Max(ear.Total - Rate / 4 - LeadIn, ear.LastEnd), ear.Total + FirstProgress);
+        ear.Live = new LiveCall(Interlocked.Increment(ref s_lastId), radio.Value, Math.Max(ear.Total - Rate / 4 - LeadIn, ear.LastEnd), ear.Total + FirstProgress);
         _onEvent(new CallStarted(ear.Live.Id, radio.Value));
     }
 
@@ -119,7 +120,7 @@ internal sealed class CallTracker : IDisposable
         if (radio == _centred) (ear.LastCentredStart, ear.LastCentredEnd) = (start, end);
         if (ear.Live is null)
         {
-            ear.Live = new LiveCall(_nextId++, radio.Value, from, long.MaxValue);
+            ear.Live = new LiveCall(Interlocked.Increment(ref s_lastId), radio.Value, from, long.MaxValue);
             _onEvent(new CallStarted(ear.Live.Id, radio.Value));
         }
         _onEvent(new CallEnded(ear.Live.Id, radio.Value, ear.Read(from, end)));

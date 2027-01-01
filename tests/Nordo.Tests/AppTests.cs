@@ -137,6 +137,30 @@ public sealed class AppTests : IDisposable
     }, TestContext.Current.CancellationToken);
 
     [Fact]
+    public Task The_overlay_shows_who_is_talking_and_keeps_their_colour() => Session.Dispatch(() =>
+    {
+        var app = Create();
+        var overlay = new OverlayWindow(app);
+        overlay.Show();
+        Caption From(long id, string peer, string name, RadioName radio, string text) =>
+            new(id, radio, CaptionState.Receiving, new WordMarker("Viper1", ["break"]).Mark(text), new Speaker(peer, name));
+        Caption[] captions =
+        [
+            From(1, "a", "Viper 2", RadioName.Uhf, "Viper 2, tally two."),
+            From(2, "b", "Cowboy 1", RadioName.Uhf, "Cowboy 1, break left!"),
+            From(3, "reconnected", "Viper 2", RadioName.Vhf, "Viper 1, Viper 2, bingo fuel."),
+        ];
+        foreach (var caption in captions)
+        {
+            app.Overlay.Show(caption);
+            app.Overlay.Show(caption with { State = CaptionState.Final });
+        }
+        Picture(overlay, "13-overlay-speakers");
+        Assert.Equal([0, 1, 0], app.Overlay.Lines.Select(l => l.SpeakerColour));
+        overlay.Close();
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
     public Task The_overlay_resizes_with_the_mouse() => Session.Dispatch(() =>
     {
         var app = Create();

@@ -17,6 +17,12 @@ public sealed class CaptionText : TextBlock
 {
     public static readonly StyledProperty<Caption?> CaptionProperty = AvaloniaProperty.Register<CaptionText, Caption?>(nameof(Caption));
 
+    public static readonly StyledProperty<int> SpeakerColourProperty = AvaloniaProperty.Register<CaptionText, int>(nameof(SpeakerColour));
+
+    // Lightened to read well on a dark background, and apart from the radio colours. After four speakers they
+    // repeat, which is safe because the name is always shown.
+    private static readonly IBrush[] Speakers = [Brush.Parse("#4CD6A8"), Brush.Parse("#F0A6CF"), Brush.Parse("#FF8A4C"), Brush.Parse("#8FA8FF")];
+
     // From the Okabe-Ito palette, which stays distinct with colour-blindness.
     private static readonly IBrush Uhf = Brush.Parse("#56B4E9");
     private static readonly IBrush Vhf = Brush.Parse("#E69F00");
@@ -41,10 +47,16 @@ public sealed class CaptionText : TextBlock
         set => SetValue(CaptionProperty, value);
     }
 
+    public int SpeakerColour
+    {
+        get => GetValue(SpeakerColourProperty);
+        set => SetValue(SpeakerColourProperty, value);
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == CaptionProperty) Draw();
+        if (change.Property == CaptionProperty || change.Property == SpeakerColourProperty) Draw();
     }
 
     private void Draw()
@@ -61,6 +73,8 @@ public sealed class CaptionText : TextBlock
             _ => ("RADIO", Unknown),
         };
         inlines.Add(new Run(name + "  ") { Foreground = colour, FontWeight = FontWeight.Bold });
+        if (caption.Speaker is { } speaker)
+            inlines.Add(new Run(speaker.Name + ":  ") { Foreground = Speakers[SpeakerColour % Speakers.Length], FontWeight = FontWeight.Bold });
 
         switch (caption.State)
         {
@@ -75,7 +89,7 @@ public sealed class CaptionText : TextBlock
                 if (caption.State == CaptionState.Partial) inlines.Add(new Run("…") { Foreground = colour });
                 break;
         }
-        AutomationProperties.SetName(this, $"{name}: {caption.Text}");
+        AutomationProperties.SetName(this, caption.Speaker is null ? $"{name}: {caption.Text}" : $"{name}, {caption.Speaker.Name}: {caption.Text}");
     }
 
     private static Run Word(CaptionWord word, CaptionState state)

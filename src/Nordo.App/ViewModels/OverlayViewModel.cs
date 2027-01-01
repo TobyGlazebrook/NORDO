@@ -10,8 +10,11 @@ using Nordo.Core.Setup;
 
 namespace Nordo.App.ViewModels;
 
-public sealed partial class CaptionLine(Caption caption, DateTime changed) : ObservableObject
+public sealed partial class CaptionLine(Caption caption, DateTime changed, int speakerColour = 0) : ObservableObject
 {
+    /// <summary>Counts up with each new speaker, and stays with them.</summary>
+    public int SpeakerColour { get; } = speakerColour;
+
     [ObservableProperty]
     public partial Caption Caption { get; set; } = caption;
 
@@ -28,6 +31,7 @@ public sealed partial class OverlayViewModel : ObservableObject
 
     private readonly Func<DateTime> _now;
     private DateTime _noticeEnds;
+    private readonly Dictionary<string, int> _speakers = [];
 
     public OverlayViewModel(OverlaySettings settings, Func<DateTime>? now = null)
     {
@@ -64,8 +68,16 @@ public sealed partial class OverlayViewModel : ObservableObject
         }
         // A late update must not bring back a line that has already gone.
         if (caption.State == CaptionState.Partial) return;
-        Lines.Add(new CaptionLine(caption, _now()));
+        Lines.Add(new CaptionLine(caption, _now(), ColourFor(caption.Speaker)));
         while (Lines.Count > Settings.MaxLines) Lines.RemoveAt(0);
+    }
+
+    // By name, so a pilot who reconnects keeps their colour.
+    private int ColourFor(Speaker? speaker)
+    {
+        if (speaker is null) return 0;
+        if (!_speakers.TryGetValue(speaker.Name, out var colour)) _speakers[speaker.Name] = colour = _speakers.Count;
+        return colour;
     }
 
     public void Remove(long id)

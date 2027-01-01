@@ -1,6 +1,6 @@
 # Third-party notices
 
-Nordo is licensed under MPL-2.0. The parts below keep their own licences. None of them is stored in this repo except the sample recordings.
+Nordo is licensed under MPL-2.0. The parts below keep their own licences. None of them is stored in this repo except the sample recordings and the lines of OpenFreq quoted in the patch.
 
 | Part | How it's used | Licence |
 | --- | --- | --- |
@@ -17,6 +17,7 @@ Nordo is licensed under MPL-2.0. The parts below keep their own licences. None o
 | [.NET Community Toolkit](https://github.com/CommunityToolkit/dotnet) (MVVM) | NuGet package for the app's screens | MIT |
 | [Velopack](https://github.com/velopack/velopack) | NuGet package and build tool for the installer and updates | MIT |
 | [.NET runtime](https://github.com/dotnet/runtime) | Included in the installer | MIT |
+| [OpenFreq](https://github.com/UOAF/OpenFreq) | `integrations/openfreq/companion-link.patch` changes its client; it is downloaded and built by whoever wants it | MPL-2.0 |
 | [Microsoft.NET.Test.Sdk](https://github.com/microsoft/vstest) | NuGet package for unit tests | MIT |
 
 `ProcessLoopback.cs`, in the spike and the app, follows the approach of Microsoft's [ApplicationLoopback sample](https://github.com/microsoft/Windows-classic-samples/tree/main/Samples/ApplicationLoopback) (MIT).

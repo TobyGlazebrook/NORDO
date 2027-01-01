@@ -65,26 +65,46 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
 
     private void Listen(int processId, CancellationToken ct)
     {
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Listening to a voice client needs Windows.");
-
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         Report(SessionState.Loading, "Loading the speech model.");
-        var (layout, layoutProblem) = Layout(processId);
         var briefingTime = BriefingTime(); // Before reading it, so a change during the read is noticed.
         var briefing = BriefingStatus.Check(settings.BmsFolder, settings.UseBriefing, null, DateTime.Now).Briefing;
 
-        using var source = new ProcessLoopback(processId);
-        using var adapter = new GenericAdapter(source, models.Vad, layout);
+        var (adapter, layoutProblem) = CreateAdapter(processId, ct);
+        using var closing = adapter;
         using var pipeline = CreatePipeline(briefing);
         _ = pipeline.Completion.ContinueWith(_ => Cancel(stop), TaskScheduler.Default);
         _ = Task.Run(() => WatchAsync(processId, briefingTime, stop), CancellationToken.None);
 
         Report(SessionState.Listening, $"Listening to {settings.ProcessName}.", layoutProblem);
-        log.Write($"Listening to {settings.ProcessName}. Radios separated: {layout.Separated}. Briefing: {briefing is not null}.");
+        if (adapter is OpenFreqAdapter openFreq)
+        {
+            string? last = null;
+            openFreq.RadiosChanged += radios =>
+            {
+                var problem = CockpitRadio.Problem(radios);
+                if (problem == last) return;
+                last = problem;
+                Report(SessionState.Listening, $"Listening to {settings.ProcessName}.", problem);
+            };
+        }
+        log.Write($"Listening to {settings.ProcessName}. Adapter: {adapter.GetType().Name}. Radio labels: {adapter.Capabilities.HasFlag(RadioCapabilities.RadioLabels)}. Briefing: {briefing is not null}.");
 
         adapter.Run(pipeline.Accept, stop.Token);
         if (pipeline.Completion.IsFaulted) pipeline.Completion.GetAwaiter().GetResult();
         log.Write("Stopped listening.");
+    }
+
+    /// <summary>Prefers OpenFreq's companion link, because it knows who is talking.</summary>
+    private (IRadioAdapter Adapter, string? Problem) CreateAdapter(int processId, CancellationToken ct)
+    {
+        if (settings.VoiceClient == VoiceClient.OpenFreq
+            && OpenFreqAdapter.TryConnectAsync(models.Vad, ct).GetAwaiter().GetResult() is { } companion)
+            return (companion, null);
+
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Listening to a voice client needs Windows.");
+        var (layout, problem) = Layout(processId);
+        return (new GenericAdapter(new ProcessLoopback(processId), models.Vad, layout), problem);
     }
 
     private (StereoLayout Layout, string? Problem) Layout(int processId)

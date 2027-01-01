@@ -8,6 +8,8 @@ Captions game radio voice for deaf and hard-of-hearing players, and speaks their
 - Logs and the diagnostics export must never contain captions or callsigns.
 - New source files need the MPL-2.0 notice at the top. Record new dependencies in `THIRD-PARTY-NOTICES.md`.
 
+- `integrations/openfreq` holds a patch for OpenFreq's client (named pipe, per-speaker audio, replies), a build script, and how the link works. `OpenFreqAdapter` is this side of it. Never contact OpenFreq's maintainers or open a pull request there unless asked.
+
 ## Commands
 
 The app, from the repo root:
@@ -15,6 +17,8 @@ The app, from the repo root:
 - Tests: `dotnet test tests/Nordo.Tests`. Set `NORDO_MODELS` to a folder to include the real speech model (it downloads 480 MB there the first time), and `NORDO_SCREENSHOTS` to save a picture of each screen.
 - Run it, on Windows: `dotnet run --project src/Nordo.App`. Set `NORDO_DATA` to a folder to keep test settings apart from real ones.
 - `.github/workflows/app.yml` tests on Windows, builds the installer, then installs, uses and uninstalls it. A tag such as `v0.1.0` also leaves a draft release.
+
+- `.github/workflows/openfreq.yml` applies the patch to OpenFreq on Windows, builds it and runs its tests.
 
 The spike, from `spike/`:
 
@@ -39,4 +43,4 @@ The spike, from `spike/`:
 - Captions while someone is still talking: re-transcribing the call so far gives first words about 0.95 seconds after speech starts. Every 0.5 seconds kept two threads busy 68% of the time in a container. Every second changed fewer words already on screen (55 rather than 91 on one clip), so the app does that and shows unfinished words differently.
 - Parakeet's confidence scores don't pick out its mistakes: below 0.5 they caught 28 of 93 wrong words but also marked 83 of 433 right ones. So the app doesn't mark uncertain words.
 - Peak memory was about 890 MB, measured on Linux.
-- Parakeet writes "180, 25" as "18025", losing the gap between bearing and range. Not solved.
+- Parakeet writes "180, 25" as "18025", losing the gap between bearing and range. `NumberSpacing` puts a comma after the third digit when that's where the speaker paused longest. It separated all four examples found, but only on synthetic speech, and left "09542" joined in a test with overlapping calls.

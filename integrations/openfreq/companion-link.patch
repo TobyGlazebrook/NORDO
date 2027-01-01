@@ -1,0 +1,708 @@
+diff --git a/OpenFreq.Client.Tests/CompanionServiceTests.cs b/OpenFreq.Client.Tests/CompanionServiceTests.cs
+new file mode 100644
+index 0000000..150cd7b
+--- /dev/null
++++ b/OpenFreq.Client.Tests/CompanionServiceTests.cs
+@@ -0,0 +1,183 @@
++using System.Buffers.Binary;
++using System.IO.Pipes;
++using System.Runtime.InteropServices;
++using System.Text;
++using System.Text.Json;
++using FalconBmsDataService.Models;
++using FalconRadioService.Models;
++using Microsoft.Extensions.Logging.Abstractions;
++using OpenFreq.Common;
++using OpenFreqAudio;
++using OpenFreqAudio.TerrainSampling;
++using OpenFreqClient.Services;
++
++namespace OpenFreq.Client.Tests;
++
++/// <summary>Talks to <see cref="CompanionService"/> over a real pipe, with the network and audio faked.</summary>
++public sealed class CompanionServiceTests : IAsyncLifetime
++{
++    private const int Uhf = 251_000;
++    private const int Vhf = 133_000;
++
++    private readonly ServiceHarness _h = new();
++    private readonly string _pipeName = $"OpenFreq.Test.{Guid.NewGuid():N}";
++    private CompanionService _companion = null!;
++    private NamedPipeClientStream _pipe = null!;
++
++    public async Task InitializeAsync()
++    {
++        await _h.InitializeAuthenticatedAsync();
++        // Keep the real microphone out of it.
++        _h.Service.MicNormalizationEnabled = false;
++        _h.Client.IsConnected.Returns(true);
++        _h.FalconRadio.GetRadioChannel(RadioType.Radio1).Returns(new RadioChannel(RadioType.Radio1) { Frequency = Uhf, IsOn = true });
++        _h.FalconRadio.GetRadioChannel(RadioType.Radio2).Returns(new RadioChannel(RadioType.Radio2) { Frequency = Vhf, IsOn = false });
++        await _h.Service.JoinFrequencyAsync(Uhf, Guid.NewGuid(), ServiceHarness.NewRadioStation());
++
++        _companion = new CompanionService(_h.Service, _h.FalconRadio, NullLogger<CompanionService>.Instance, _pipeName);
++        _companion.Start();
++        _pipe = new NamedPipeClientStream(".", _pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
++        await _pipe.ConnectAsync(5000);
++        await ReadAsync('S'); // Connected and being served.
++    }
++
++    public async Task DisposeAsync()
++    {
++        await _pipe.DisposeAsync();
++        _companion.Dispose();
++    }
++
++    [Fact]
++    public async Task Status_ListsEachRadio()
++    {
++        var status = Header((await ReadAsync('S')).Payload);
++        Assert.Equal(1, status.GetProperty("version").GetInt32());
++        Assert.True(status.GetProperty("connected").GetBoolean());
++        var radios = status.GetProperty("radios").EnumerateArray().ToList();
++        Assert.Equal(["Radio1", "Radio2"], radios.Select(r => r.GetProperty("radio").GetString()));
++        Assert.Equal([true, false], radios.Select(r => r.GetProperty("on").GetBoolean()));
++    }
++
++    [Fact]
++    public async Task Voice_ArrivesWithNameAndRadio()
++    {
++        Receive("p1", "Viper 2", Uhf, [1, 2, -3]);
++
++        var (header, audio) = Split((await ReadAsync('A')).Payload);
++        Assert.Equal("p1", header.GetProperty("peer").GetString());
++        Assert.Equal("Viper 2", header.GetProperty("name").GetString());
++        Assert.Equal("Radio1", header.GetProperty("radio").GetString());
++        Assert.Equal([1, 2, -3], audio);
++    }
++
++    [Fact]
++    public async Task Voice_TooWeakToHear_IsNotSent()
++    {
++        var slot = Guid.NewGuid();
++        var station = ServiceHarness.NewRadioStation();
++        station.Vector3 = new Vector3(100_000, 100_000, 10);
++        await _h.Service.JoinFrequencyAsync(Vhf, slot, station);
++        _h.Service.LoadHeightmap(new TheaterTerrainFiles("unused.bin", null, null, null));
++        _h.Service.Apply3dAudioEffects = true;
++        _h.SignalCalculator.CalculateAudioParams(default, default, default, default, default, default, default).ReturnsForAnyArgs(
++            new AudioParams { RadioFrequencyKHz = Vhf, ReceivedDb = -105, ReceivedSnrDb = 2, FreeSpaceLossDb = 120 },
++            new AudioParams { RadioFrequencyKHz = Vhf, ReceivedDb = -87, ReceivedSnrDb = 20, FreeSpaceLossDb = 120 });
++
++        Receive("p1", "Far", Vhf, [1], in3d: true, position: new Vector3(900_000, 100_000, 100));
++        Receive("p2", "Near", Vhf, [2], in3d: true, position: new Vector3(101_000, 100_000, 100));
++
++        var (header, _) = Split((await ReadAsync('A')).Payload);
++        Assert.Equal("Near", header.GetProperty("name").GetString());
++    }
++
++    [Fact]
++    public async Task Reply_IsSentOnTheRadioThenReleased()
++    {
++        var sent = new List<short>();
++        _h.Client.WhenForAnyArgs(c => c.SendAudio(default, default!, default)).Do(c => sent.AddRange(c.Arg<Memory<short>>().ToArray()));
++
++        await WriteAsync('R', """{"id":7,"radio":"Radio1"}""", Enumerable.Repeat((short)5, 2400).ToArray());
++
++        Assert.Equal((7, true), Done((await ReadAsync('D')).Payload));
++        Assert.Equal(2400, sent.Count);
++        Received.InOrder(() =>
++        {
++            _h.Client.StartTransmissionAsync(Uhf, false);
++            _h.Client.StopTransmissionAsync(Uhf, false);
++        });
++    }
++
++    [Fact]
++    public async Task Reply_OnARadioThatIsOff_IsRefused()
++    {
++        await WriteAsync('R', """{"id":8,"radio":"Radio2"}""", [1]);
++        Assert.Equal((8, false), Done((await ReadAsync('D')).Payload));
++        await _h.Client.DidNotReceiveWithAnyArgs().StartTransmissionAsync(default, default);
++    }
++
++    [Fact]
++    public async Task Cancel_StopsTheReplyAndReleases()
++    {
++        await WriteAsync('R', """{"id":1,"radio":"Radio1"}""", new short[48000 * 10]);
++        await WriteAsync('R', """{"id":2,"radio":"Radio1"}""", new short[48000 * 10]);
++        await Task.Delay(200);
++        await WriteAsync('X');
++
++        Assert.Equal((1, false), Done((await ReadAsync('D')).Payload));
++        Assert.Equal((2, false), Done((await ReadAsync('D')).Payload));
++        await _h.Client.Received(1).StopTransmissionAsync(Uhf, false);
++    }
++
++    /// <summary>The app crashing mid-reply must not leave the radio transmitting.</summary>
++    [Fact]
++    public async Task Disconnect_ReleasesTheRadio()
++    {
++        var released = new TaskCompletionSource();
++        _h.Client.When(c => c.StopTransmissionAsync(Uhf, false)).Do(_ => released.TrySetResult());
++        await WriteAsync('R', """{"id":1,"radio":"Radio1"}""", new short[48000 * 10]);
++        await Task.Delay(200);
++        await _pipe.DisposeAsync();
++        await released.Task.WaitAsync(TimeSpan.FromSeconds(5));
++    }
++
++    private void Receive(string peer, string name, int khz, short[] audio, bool in3d = false, Vector3? position = null) =>
++        _h.Client.AudioDataReceived += Raise.EventWith(new AudioDataEventArgs(peer, audio, new AudioPacketMetadata
++        {
++            ClientId = peer,
++            DisplayName = name,
++            Frequencies = [new FrequencyTransmission { Khz = khz, In3d = in3d, Position = position }],
++        }));
++
++    private async Task<(char Type, byte[] Payload)> ReadAsync(char wanted)
++    {
++        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
++        while (true)
++        {
++            var prefix = new byte[5];
++            await _pipe.ReadExactlyAsync(prefix, timeout.Token);
++            var payload = new byte[BinaryPrimitives.ReadInt32LittleEndian(prefix) - 1];
++            await _pipe.ReadExactlyAsync(payload, timeout.Token);
++            if (prefix[4] == wanted) return (wanted, payload);
++        }
++    }
++
++    private async Task WriteAsync(char type, string? header = null, short[]? audio = null)
++    {
++        var json = Encoding.UTF8.GetBytes(header ?? "");
++        var body = new List<byte> { (byte)type };
++        if (header != null) body.AddRange([(byte)json.Length, (byte)(json.Length >> 8), .. json, .. MemoryMarshal.AsBytes<short>(audio)]);
++        await _pipe.WriteAsync(BitConverter.GetBytes(body.Count));
++        await _pipe.WriteAsync(body.ToArray());
++    }
++
++    private static JsonElement Header(ReadOnlyMemory<byte> json) => JsonDocument.Parse(json).RootElement;
++
++    private static (JsonElement Header, short[] Audio) Split(byte[] payload)
++    {
++        var length = BinaryPrimitives.ReadUInt16LittleEndian(payload);
++        return (Header(payload.AsMemory(2, length)), MemoryMarshal.Cast<byte, short>(payload.AsSpan(2 + length)).ToArray());
++    }
++
++    private static (int Id, bool Sent) Done(byte[] payload) =>
++        (Header(payload).GetProperty("id").GetInt32(), Header(payload).GetProperty("sent").GetBoolean());
++}
+diff --git a/OpenFreq.Client/App.axaml.cs b/OpenFreq.Client/App.axaml.cs
+index 1b7a7a0..f7aef76 100644
+--- a/OpenFreq.Client/App.axaml.cs
++++ b/OpenFreq.Client/App.axaml.cs
+@@ -8,6 +8,7 @@ using FalconRadioService.Services;
+ using Microsoft.Extensions.DependencyInjection;
+ using OpenFreq.Client.Services.Interfaces;
+ using OpenFreq.Services.Acmi;
++using OpenFreqClient.Services;
+ using OpenFreqClient.Services.Interfaces;
+ using OpenFreqClient.ViewModels;
+ using OpenFreqClient.Views;
+@@ -41,13 +42,15 @@ public partial class App : Application
+             serviceProvider.GetRequiredService<IFalconRadioSharedMemoryService>(),
+             serviceProvider.GetRequiredService<IFalconSharedMemoryService>(),
+             serviceProvider.GetRequiredService<IAcmiClientService>(),
+-            serviceProvider.GetRequiredService<IHotkeyService>()
++            serviceProvider.GetRequiredService<IHotkeyService>(),
++            serviceProvider.GetRequiredService<CompanionService>()
+         ];
+ #else
+             _services = new List<ILifecycleService>
+             {
+                 serviceProvider.GetRequiredService<IAcmiClientService>(),
+                 serviceProvider.GetRequiredService<IHotkeyService>(),
++                serviceProvider.GetRequiredService<CompanionService>(),
+             };
+ #endif
+ 
+diff --git a/OpenFreq.Client/Services/CompanionService.cs b/OpenFreq.Client/Services/CompanionService.cs
+new file mode 100644
+index 0000000..32d560c
+--- /dev/null
++++ b/OpenFreq.Client/Services/CompanionService.cs
+@@ -0,0 +1,267 @@
++using System;
++using System.Buffers.Binary;
++using System.Collections.Generic;
++using System.IO;
++using System.IO.Pipes;
++using System.Linq;
++using System.Runtime.InteropServices;
++using System.Text.Json;
++using System.Text.Json.Serialization;
++using System.Threading;
++using System.Threading.Channels;
++using System.Threading.Tasks;
++using FalconBmsDataService.Models;
++using FalconRadioService.Models;
++using FalconRadioService.Services;
++using Microsoft.Extensions.Logging;
++using OpenFreq.Client.Services.Interfaces;
++using OpenFreqClient.Services.Interfaces;
++
++namespace OpenFreqClient.Services;
++
++/// <summary>
++/// Lets an accessibility app on the same PC caption what the pilot can hear, and speak replies for them.
++/// It's a named pipe that only the same Windows user can open, and it costs nothing until an app connects.
++/// </summary>
++/// <remarks>
++/// Each message is an int32 length, a type byte and a payload, all little-endian. The length counts the type byte.
++/// 'S' (out, every second): <see cref="CompanionStatus"/> as JSON.
++/// 'A' (out): a uint16 header length, <see cref="CompanionVoice"/> as JSON, then 48 kHz mono 16-bit audio.
++/// 'R' (in): a uint16 header length, <see cref="CompanionReply"/> as JSON, then audio in the same format.
++/// 'X' (in): stop the reply being sent and drop any that are waiting.
++/// 'D' (out): <see cref="CompanionReplyDone"/> as JSON, once for every 'R'.
++/// </remarks>
++public sealed class CompanionService : ILifecycleService, IDisposable
++{
++    public const string PipeName = "OpenFreq.Companion";
++    public const int ProtocolVersion = 1;
++
++    // A minute of audio, which is far longer than any reply.
++    private const int MaxMessageBytes = 60 * 48000 * 2;
++
++    private readonly IOpenFreqService _openFreq;
++    private readonly IFalconRadioSharedMemoryService _falconRadio;
++    private readonly ILogger<CompanionService> _logger;
++    private readonly string _pipeName;
++    private readonly CancellationTokenSource _stop = new();
++    private Task _running = Task.CompletedTask;
++
++    public CompanionService(IOpenFreqService openFreq, IFalconRadioSharedMemoryService falconRadio, ILogger<CompanionService> logger)
++        : this(openFreq, falconRadio, logger, PipeName) { }
++
++    internal CompanionService(IOpenFreqService openFreq, IFalconRadioSharedMemoryService falconRadio,
++        ILogger<CompanionService> logger, string pipeName)
++    {
++        _openFreq = openFreq;
++        _falconRadio = falconRadio;
++        _logger = logger;
++        _pipeName = pipeName;
++    }
++
++    public void Start() => _running = Task.Run(ListenAsync);
++
++    public void Dispose() => Stop();
++
++    public void Stop()
++    {
++        _stop.Cancel();
++        try { _running.Wait(TimeSpan.FromSeconds(1)); }
++        catch (AggregateException) { }
++    }
++
++    private async Task ListenAsync()
++    {
++        while (!_stop.IsCancellationRequested)
++        {
++            try
++            {
++                await using var pipe = new NamedPipeServerStream(_pipeName, PipeDirection.InOut, 1,
++                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
++                await pipe.WaitForConnectionAsync(_stop.Token);
++                _logger.LogInformation("Companion app connected");
++                await ServeAsync(pipe);
++                _logger.LogInformation("Companion app disconnected");
++            }
++            catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
++            catch (Exception ex)
++            {
++                _logger.LogWarning(ex, "Companion connection failed");
++                try { await Task.Delay(1000, _stop.Token); }
++                catch (OperationCanceledException) { }
++            }
++        }
++    }
++
++    private async Task ServeAsync(Stream pipe)
++    {
++        using var ended = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
++        // A stuck app must never hold up the radio, so the oldest messages are dropped instead.
++        var outgoing = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(500) { FullMode = BoundedChannelFullMode.DropOldest });
++        var replies = Channel.CreateUnbounded<(CompanionReply Reply, short[] Audio, int Generation)>();
++        var cancelReplies = new ReplyCanceller();
++
++        void OnVoice(object? sender, PeerVoiceEventArgs e) => outgoing.Writer.TryWrite(Message('A',
++            new CompanionVoice(e.PeerId, e.DisplayName, e.FrequencyKhz, RadioOn(e.FrequencyKhz)?.ToString()),
++            CompanionJson.Default.CompanionVoice, MemoryMarshal.AsBytes(e.Audio.Span)));
++
++        _openFreq.PeerVoiceReceived += OnVoice;
++        try
++        {
++            var work = new[]
++            {
++                WriteAsync(pipe, outgoing.Reader, ended.Token),
++                SendStatusAsync(outgoing.Writer, ended.Token),
++                ReadAsync(pipe, replies.Writer, cancelReplies, ended.Token),
++                SendRepliesAsync(replies.Reader, outgoing.Writer, cancelReplies, ended.Token),
++            };
++            // Any of them ending means the app has gone, or sent something unreadable.
++            await Task.WhenAny(work);
++            await ended.CancelAsync();
++            try { await Task.WhenAll(work); }
++            catch (Exception ex) when (ex is IOException or OperationCanceledException) { }
++        }
++        finally
++        {
++            _openFreq.PeerVoiceReceived -= OnVoice;
++            cancelReplies.Dispose();
++        }
++    }
++
++    private static async Task WriteAsync(Stream pipe, ChannelReader<byte[]> messages, CancellationToken ct)
++    {
++        await foreach (var message in messages.ReadAllAsync(ct)) await pipe.WriteAsync(message, ct);
++    }
++
++    private async Task SendStatusAsync(ChannelWriter<byte[]> outgoing, CancellationToken ct)
++    {
++        while (true)
++        {
++            var radios = Enum.GetValues<RadioType>()
++                .Select(type => _falconRadio.GetRadioChannel(type)).OfType<RadioChannel>()
++                .Select(c => new CompanionRadio(c.RadioType.ToString(), c.Frequency, IsReceiving(c), BmsVolume.Gain(c.KnobVolume))).ToList();
++            outgoing.TryWrite(Message('S', JsonSerializer.SerializeToUtf8Bytes(
++                new CompanionStatus(ProtocolVersion, _openFreq.IsConnected, radios), CompanionJson.Default.CompanionStatus)));
++            await Task.Delay(1000, ct);
++        }
++    }
++
++    private static async Task ReadAsync(Stream pipe, ChannelWriter<(CompanionReply, short[], int)> replies, ReplyCanceller canceller, CancellationToken ct)
++    {
++        var prefix = new byte[4];
++        while (true)
++        {
++            await pipe.ReadExactlyAsync(prefix, ct);
++            var length = BinaryPrimitives.ReadInt32LittleEndian(prefix);
++            if (length is < 1 or > MaxMessageBytes) throw new InvalidDataException($"Companion message of {length} bytes");
++            var message = new byte[length];
++            await pipe.ReadExactlyAsync(message, ct);
++
++            if (message[0] == 'X') canceller.Cancel();
++            if (message[0] != 'R' || length < 3) continue;
++            var headerLength = BinaryPrimitives.ReadUInt16LittleEndian(message.AsSpan(1));
++            if (length < 3 + headerLength) throw new InvalidDataException("Companion reply is cut short");
++            var reply = JsonSerializer.Deserialize(message.AsSpan(3, headerLength), CompanionJson.Default.CompanionReply);
++            if (reply == null) continue;
++            var audio = MemoryMarshal.Cast<byte, short>(message.AsSpan(3 + headerLength, (length - 3 - headerLength) & ~1)).ToArray();
++            replies.TryWrite((reply, audio, canceller.Generation));
++        }
++    }
++
++    private async Task SendRepliesAsync(ChannelReader<(CompanionReply Reply, short[] Audio, int Generation)> replies,
++        ChannelWriter<byte[]> outgoing, ReplyCanceller canceller, CancellationToken ct)
++    {
++        await foreach (var (reply, audio, generation) in replies.ReadAllAsync(ct))
++        {
++            var sent = false;
++            try
++            {
++                using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(ct, canceller.TokenFor(generation));
++                var frequency = Enum.TryParse<RadioType>(reply.Radio, out var type)
++                                && _falconRadio.GetRadioChannel(type) is { } channel && IsReceiving(channel) ? channel.Frequency : reply.Khz;
++                if (frequency is { } khz) sent = await _openFreq.SendReplyAsync(khz, audio, cancelled.Token);
++            }
++            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
++            catch (Exception ex) when (ex is not OperationCanceledException)
++            {
++                _logger.LogWarning(ex, "Companion reply failed");
++            }
++            outgoing.TryWrite(Message('D', JsonSerializer.SerializeToUtf8Bytes(
++                new CompanionReplyDone(reply.Id, sent), CompanionJson.Default.CompanionReplyDone)));
++        }
++    }
++
++    private RadioType? RadioOn(int frequencyKhz) => Enum.GetValues<RadioType>().Cast<RadioType?>()
++        .FirstOrDefault(type => _falconRadio.GetRadioChannel(type!.Value) is { } c && IsReceiving(c) && c.Frequency == frequencyKhz);
++
++    private static bool IsReceiving(RadioChannel channel) =>
++        channel.IsOn && channel.Frequency > 0 && !IFalconRadioSharedMemoryService.IsBmsParkingFrequency(channel.Frequency);
++
++    private static byte[] Message<T>(char type, T header, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> json, ReadOnlySpan<byte> audio)
++    {
++        var headerBytes = JsonSerializer.SerializeToUtf8Bytes(header, json);
++        var payload = new byte[2 + headerBytes.Length + audio.Length];
++        BinaryPrimitives.WriteUInt16LittleEndian(payload, (ushort)headerBytes.Length);
++        headerBytes.CopyTo(payload, 2);
++        audio.CopyTo(payload.AsSpan(2 + headerBytes.Length));
++        return Message(type, payload);
++    }
++
++    private static byte[] Message(char type, byte[] payload)
++    {
++        var message = new byte[5 + payload.Length];
++        BinaryPrimitives.WriteInt32LittleEndian(message, payload.Length + 1);
++        message[4] = (byte)type;
++        payload.CopyTo(message, 5);
++        return message;
++    }
++
++    /// <summary>Cancels every reply received so far, but none that come later.</summary>
++    private sealed class ReplyCanceller : IDisposable
++    {
++        private readonly Lock _lock = new();
++        private CancellationTokenSource _current = new();
++
++        public int Generation { get; private set; }
++
++        public void Cancel()
++        {
++            lock (_lock)
++            {
++                _current.Cancel();
++                _current = new CancellationTokenSource();
++                Generation++;
++            }
++        }
++
++        public CancellationToken TokenFor(int generation)
++        {
++            lock (_lock) return generation == Generation ? _current.Token : new CancellationToken(true);
++        }
++
++        public void Dispose() => Cancel();
++    }
++}
++
++/// <param name="Connected">Whether OpenFreq is connected to its server.</param>
++public sealed record CompanionStatus(int Version, bool Connected, IReadOnlyList<CompanionRadio> Radios);
++
++/// <param name="Radio">A <see cref="RadioType"/>: Radio1 is UHF and Radio2 is VHF.</param>
++/// <param name="Gain">From the cockpit volume knob: 1 is full, 0.01 is the quietest before off.</param>
++public sealed record CompanionRadio(string Radio, int Khz, bool On, float Gain);
++
++/// <param name="Radio">Null when no BMS radio is on this frequency, as in GCI mode.</param>
++public sealed record CompanionVoice(string Peer, string? Name, int Khz, string? Radio);
++
++/// <param name="Radio">A <see cref="RadioType"/> to send on.</param>
++/// <param name="Khz">Used instead when there is no such BMS radio, as in GCI mode.</param>
++public sealed record CompanionReply(int Id, string? Radio, int? Khz);
++
++/// <param name="Sent">False if it was cancelled, the radio is off, or someone is already transmitting from this client.</param>
++public sealed record CompanionReplyDone(int Id, bool Sent);
++
++[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
++[JsonSerializable(typeof(CompanionStatus))]
++[JsonSerializable(typeof(CompanionVoice))]
++[JsonSerializable(typeof(CompanionReply))]
++[JsonSerializable(typeof(CompanionReplyDone))]
++internal sealed partial class CompanionJson : JsonSerializerContext;
+diff --git a/OpenFreq.Client/Services/Interfaces/IOpenFreqService.cs b/OpenFreq.Client/Services/Interfaces/IOpenFreqService.cs
+index 660e131..a20f5bc 100644
+--- a/OpenFreq.Client/Services/Interfaces/IOpenFreqService.cs
++++ b/OpenFreq.Client/Services/Interfaces/IOpenFreqService.cs
+@@ -1,5 +1,6 @@
+ using System;
+ using System.Collections.Generic;
++using System.Threading;
+ using System.Threading.Tasks;
+ using OpenFreq.Client.Models;
+ using OpenFreq.Common;
+@@ -7,6 +8,15 @@ using OpenFreqAudio.TerrainSampling;
+ 
+ namespace OpenFreqClient.Services.Interfaces;
+ 
++/// <summary>Part of another client's transmission, as 48 kHz mono audio.</summary>
++public class PeerVoiceEventArgs(string peerId, string? displayName, int frequencyKhz, ReadOnlyMemory<short> audio) : EventArgs
++{
++    public string PeerId { get; } = peerId;
++    public string? DisplayName { get; } = displayName;
++    public int FrequencyKhz { get; } = frequencyKhz;
++    public ReadOnlyMemory<short> Audio { get; } = audio;
++}
++
+ /// <summary>
+ /// Service for managing OpenFreq server connection and audio transmission
+ /// </summary>
+@@ -71,6 +81,11 @@ public interface IOpenFreqService : IDisposable
+     public event EventHandler<PeerEventArgs>? PeerLeft;
+     public event EventHandler<AllPeersStatusEventArgs>? AllPeersStatusChanged;
+     event EventHandler<PeerActivityEventArgs>? PeerActivityReceived;
++    /// <summary>
++    /// Raised for each packet of another client's voice that is strong enough to hear, before any radio effects.
++    /// Handlers run on the receive path, so they must return at once.
++    /// </summary>
++    event EventHandler<PeerVoiceEventArgs>? PeerVoiceReceived;
+ 
+     // Methods
+     Task Initialize(OpenFreqClient.Models.OpenFreqSettings settings, int recordingDeviceIndex, int playbackDeviceIndex);
+@@ -83,6 +98,11 @@ public interface IOpenFreqService : IDisposable
+     Task LeaveFrequencyAsync(int frequencyKhz, Guid slotId);
+     Task StartTransmissionAsync(int frequencyKhz, Guid slotId);
+     Task StopTransmissionAsync(Guid slotId);
++    /// <summary>
++    /// Transmits ready-made 48 kHz mono audio instead of the microphone, and returns once it has been sent.
++    /// Doesn't open the microphone. Returns false if the frequency isn't tuned or we're already transmitting.
++    /// </summary>
++    Task<bool> SendReplyAsync(int frequencyKhz, Memory<short> audio, CancellationToken ct);
+     Task UpdateDisplayNameAsync(string newDisplayName);
+     Task NotifyModeAsync(bool is3d);
+ 
+diff --git a/OpenFreq.Client/Services/OpenFreqService.cs b/OpenFreq.Client/Services/OpenFreqService.cs
+index cac7b60..deaabb0 100755
+--- a/OpenFreq.Client/Services/OpenFreqService.cs
++++ b/OpenFreq.Client/Services/OpenFreqService.cs
+@@ -71,6 +71,14 @@ public class OpenFreqService : IOpenFreqService
+     private RadioStationData? _ownVoiceStation;
+     private readonly Lock _ownVoiceStationLock = new();
+ 
++    // The default squelch opens when the envelope is twice the noise, which is 6 dB.
++    private const float AudibleSnrDb = 6;
++
++    public event EventHandler<PeerVoiceEventArgs>? PeerVoiceReceived;
++
++    // While true, the microphone is ignored because SendReplyAsync is supplying the audio.
++    private volatile bool _sendingReply;
++
+     private bool IsAnySlotTuned(int frequencyKhz) =>
+         _tunedSlots.Keys.Any(k => k.FreqKhz == frequencyKhz);
+ 
+@@ -942,6 +950,52 @@ public class OpenFreqService : IOpenFreqService
+                 frequencyKhz, slotId);
+     }
+ 
++    public async Task<bool> SendReplyAsync(int frequencyKhz, Memory<short> audio, CancellationToken ct)
++    {
++        // Cancelled while it waited its turn, so don't key the radio at all.
++        ct.ThrowIfCancellationRequested();
++        if (_client is not { IsConnected: true } client) return false;
++
++        Guid slotId;
++        Task serverStart;
++        lock (_signalingLock)
++        {
++            var slots = SlotsTunedTo(frequencyKhz);
++            // Never talk over the pilot's own transmission.
++            if (slots.Count == 0 || !_transmissions.IsEmpty) return false;
++            slotId = slots[0];
++            _sendingReply = true;
++            _transmissions.Start(slotId, frequencyKhz);
++            client.MarkTransmitStartTime();
++            serverStart = client.StartTransmissionAsync(frequencyKhz, Apply3dAudioEffects);
++        }
++
++        try
++        {
++            await serverStart;
++            // Send at the speed it's spoken. Measure from the start, so late timers don't add up.
++            var clock = Stopwatch.StartNew();
++            var sent = TimeSpan.Zero;
++            while (audio.Length > 0)
++            {
++                var length = Math.Min(audio.Length, AudioFormat.OpusSamplesPerFrame);
++                SendOnSlots(audio[..length], [(frequencyKhz, slotId)]);
++                audio = audio[length..];
++                sent += TimeSpan.FromSeconds((double)length / AudioFormat.SampleRate);
++                if (sent > clock.Elapsed) await Task.Delay(sent - clock.Elapsed, ct);
++                // The connection dropped, or the slot was retuned.
++                if (!_transmissions.IsTransmittingOn(frequencyKhz)) return false;
++            }
++            return true;
++        }
++        finally
++        {
++            // Always release, including when cancelled.
++            await StopTransmissionAsync(slotId);
++            _sendingReply = false;
++        }
++    }
++
+     /// <summary>
+     /// Stop transmitting from a radio slot. No-op if the slot isn't transmitting.
+     /// </summary>
+@@ -1291,6 +1345,7 @@ public class OpenFreqService : IOpenFreqService
+             // One snapshot for the whole callback. Reading the table twice could see the last
+             // transmission end in between, and send audio tagged with no frequencies.
+             var transmittingSlots = _transmissions.TransmittingSlots();
++            if (_sendingReply) return true;
+ 
+             // While not transmitting we keep the mic open purely so the normalizer can track
+             // the room's noise floor. Feed those idle samples to the estimator and return —
+@@ -1361,28 +1416,7 @@ public class OpenFreqService : IOpenFreqService
+             }
+ 
+             // Send to ALL active frequencies
+-            var frequenciesData =
+-                new List<(int frequencyKhz, double txPowerWatts, double ppm, Vector3? position, Vector3? velocity,
+-                    AmbientNoiseType ambientNoiseType)>();
+-
+-            foreach (var (frequencyKhz, txSlotId) in transmittingSlots)
+-            {
+-                _tunedSlots.TryGetValue((frequencyKhz, txSlotId), out var radioStationData);
+-                if (radioStationData == null)
+-                {
+-                    _logger.LogError($"Frequency {frequencyKhz} has no RadioStationData");
+-                    continue;
+-                }
+-
+-                var position = GetOwnPosition(frequencyKhz, txSlotId) ?? new Vector3(0, 0, 0);
+-                var velocity = GetOwnVelocity(frequencyKhz, txSlotId);
+-
+-                frequenciesData.Add((frequencyKhz,
+-                    radioStationData.RadioStation.Preset.TxPower_W, radioStationData.RadioStation.Ppm,
+-                    position, velocity, radioStationData.RadioStation.Preset.AmbientNoiseType));
+-            }
+-
+-            _client?.SendAudio(audioData, frequenciesData, Apply3dAudioEffects);
++            SendOnSlots(audioData, transmittingSlots);
+         }
+         catch (Exception ex)
+         {
+@@ -1393,6 +1427,32 @@ public class OpenFreqService : IOpenFreqService
+         return true;
+     }
+ 
++    private void SendOnSlots(Memory<short> audioData, IReadOnlyList<(int FrequencyKhz, Guid SlotId)> transmittingSlots)
++    {
++        var frequenciesData =
++            new List<(int frequencyKhz, double txPowerWatts, double ppm, Vector3? position, Vector3? velocity,
++                AmbientNoiseType ambientNoiseType)>();
++
++        foreach (var (frequencyKhz, txSlotId) in transmittingSlots)
++        {
++            _tunedSlots.TryGetValue((frequencyKhz, txSlotId), out var radioStationData);
++            if (radioStationData == null)
++            {
++                _logger.LogError($"Frequency {frequencyKhz} has no RadioStationData");
++                continue;
++            }
++
++            var position = GetOwnPosition(frequencyKhz, txSlotId) ?? new Vector3(0, 0, 0);
++            var velocity = GetOwnVelocity(frequencyKhz, txSlotId);
++
++            frequenciesData.Add((frequencyKhz,
++                radioStationData.RadioStation.Preset.TxPower_W, radioStationData.RadioStation.Ppm,
++                position, velocity, radioStationData.RadioStation.Preset.AmbientNoiseType));
++        }
++
++        _client?.SendAudio(audioData, frequenciesData, Apply3dAudioEffects);
++    }
++
+     private Vector3? GetOwnPosition(int frequencyKhz, Guid slotId)
+     {
+         _tunedSlots.TryGetValue((frequencyKhz, slotId), out var tunedFrequencyData);
+@@ -1792,6 +1852,10 @@ public class OpenFreqService : IOpenFreqService
+ 
+             // Push audio data immediately
+             _playbackService?.PushAudioData(streamId, e.AudioData, ambientNoiseType);
++
++            if (!Apply3dAudioEffects || audioParams.ReceivedSnrDb >= AudibleSnrDb)
++                PeerVoiceReceived?.Invoke(this, new PeerVoiceEventArgs(e.PeerId, e.Metadata.DisplayName,
++                    frequencyTransmission.Khz, e.AudioData));
+         }
+     }
+ 
+diff --git a/OpenFreq.Client/Services/ServiceCollectionExtensions.cs b/OpenFreq.Client/Services/ServiceCollectionExtensions.cs
+index c10cf4f..c05917b 100644
+--- a/OpenFreq.Client/Services/ServiceCollectionExtensions.cs
++++ b/OpenFreq.Client/Services/ServiceCollectionExtensions.cs
+@@ -36,6 +36,7 @@ public static class ServiceCollectionExtensions
+         services.AddSingleton<IFalconSharedMemoryService, FalconSharedMemoryService>();
+         services.AddSingleton<IFalconRadioSharedMemoryService, FalconRadioSharedMemoryService>();
+         services.AddSingleton<IIvcMonitorService, IvcMonitorService>();
++        services.AddSingleton<CompanionService>();
+ 
+         // Register ViewModels
+         services.AddSingleton<SettingsViewModel>();

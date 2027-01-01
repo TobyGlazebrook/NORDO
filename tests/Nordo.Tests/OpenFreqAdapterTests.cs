@@ -1,0 +1,123 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System.Collections.Concurrent;
+using Nordo.Core.Audio;
+using Nordo.Core.Captions;
+using Nordo.Core.Radio;
+using Nordo.Core.Speech;
+using Xunit;
+
+namespace Nordo.Tests;
+
+public class OpenFreqAdapterTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Is_not_used_when_OpenFreq_has_no_companion_link() =>
+        Assert.Null(await OpenFreqAdapter.TryConnectAsync("unused", Ct, "Nordo.Test.missing"));
+
+    [Fact]
+    public async Task Sends_a_reply_and_says_whether_it_went()
+    {
+        await using var openFreq = new FakeOpenFreq();
+        using var adapter = await ConnectAsync(openFreq);
+        var running = Task.Run(() => adapter.Run(_ => { }, Ct), Ct);
+
+        var sending = adapter.SendAsync(RadioName.Vhf, new short[480], Ct);
+        var (type, header, samples) = await openFreq.ReadAsync();
+        Assert.Equal(('R', "Radio2", 480), (type, header!.Value.GetProperty("radio").GetString(), samples));
+        Assert.False(sending.IsCompleted);
+        await openFreq.DoneAsync(header.Value.GetProperty("id").GetInt32(), true);
+        Assert.True(await sending);
+
+        // Cancelling asks OpenFreq to let go of the radio, then waits until it has.
+        using var cancel = new CancellationTokenSource();
+        sending = adapter.SendAsync(RadioName.Uhf, new short[480], cancel.Token);
+        header = (await openFreq.ReadAsync()).Header;
+        await cancel.CancelAsync();
+        Assert.Equal('X', (await openFreq.ReadAsync()).Type);
+        await openFreq.DoneAsync(header!.Value.GetProperty("id").GetInt32(), false);
+        Assert.False(await sending);
+
+        // OpenFreq closing must not leave a reply waiting for ever.
+        sending = adapter.SendAsync(RadioName.Uhf, new short[480], Ct);
+        await openFreq.ReadAsync();
+        await openFreq.DisposeAsync();
+        Assert.False(await sending);
+        await running;
+    }
+
+    [Fact]
+    public async Task Warns_when_a_cockpit_radio_is_off()
+    {
+        await using var openFreq = new FakeOpenFreq();
+        using var adapter = await ConnectAsync(openFreq);
+        var problems = new BlockingCollection<string?>();
+        adapter.RadiosChanged += radios => problems.Add(CockpitRadio.Problem(radios));
+        _ = Task.Run(() => adapter.Run(_ => { }, Ct), Ct);
+
+        await openFreq.StatusAsync();
+        Assert.Null(problems.Take(Ct));
+        await openFreq.StatusAsync(uhfOn: false);
+        Assert.Contains("UHF", problems.Take(Ct));
+    }
+
+    [Fact]
+    public async Task Refuses_a_version_it_does_not_know()
+    {
+        await using var openFreq = new FakeOpenFreq();
+        using var adapter = await ConnectAsync(openFreq);
+        await openFreq.StatusAsync(version: 2);
+        Assert.Throws<InvalidDataException>(() => adapter.Run(_ => { }, Ct));
+    }
+
+    /// <summary>Two people talking over each other on one radio, which the stereo split can never separate.</summary>
+    [Fact]
+    public async Task Captions_overlapping_speakers_on_one_radio_by_name()
+    {
+        Assert.SkipWhen(EndToEndTests.Folder is null, "NORDO_MODELS is not set.");
+        var models = EndToEndTests.Models.Value;
+        var stereo = WavReader.ReadStereo48k(Path.Combine(AppContext.BaseDirectory, "calls.wav"));
+        // The last two calls overlap, one in each ear. The right ear's is "tally two, visual, press".
+        var start = stereo.Length / 2 - 48000 * 9;
+        short[] Ear(int ear) => Enumerable.Range(start, stereo.Length / 2 - start).Select(i => stereo[i * 2 + ear]).ToArray();
+        var (left, right) = (Ear(0), Ear(1));
+
+        await using var openFreq = new FakeOpenFreq();
+        using var adapter = await ConnectAsync(openFreq, models.Vad);
+        var captions = new ConcurrentQueue<Caption>();
+        using (var pipeline = new CaptionPipeline(new ParakeetRecognizer(models.Parakeet, ["viper", "cowboy", "hawkeye"], 2),
+                   new WordMarker("Viper1", []), true, captions.Enqueue, _ => { }))
+        {
+            var running = Task.Run(() => adapter.Run(pipeline.Accept, Ct), Ct);
+            for (var at = 0; at + 960 <= left.Length; at += 960)
+            {
+                // Like OpenFreq, send nothing while someone isn't transmitting.
+                if (left.AsSpan(at, 960).ContainsAnyExcept((short)0)) await openFreq.VoiceAsync("a", "Viper 2", "Radio1", left.AsSpan(at, 960));
+                if (right.AsSpan(at, 960).ContainsAnyExcept((short)0)) await openFreq.VoiceAsync("b", "Cowboy 1", "Radio1", right.AsSpan(at, 960));
+            }
+            // What OpenFreq plays over a lost packet has no name.
+            await openFreq.VoiceAsync("a", null, "Radio1", left.AsSpan(left.Length - 960));
+            await openFreq.VoiceAsync("b", null, "Radio1", right.AsSpan(right.Length - 960));
+            await Task.Delay(600, Ct); // Long enough for the silence after the calls to be noticed.
+            await openFreq.DisposeAsync();
+            await running;
+        }
+
+        var finals = captions.Where(c => c.State == CaptionState.Final).ToList();
+        Assert.All(finals, c => Assert.Equal(RadioName.Uhf, c.Radio));
+        Assert.Equal(["Cowboy 1", "Viper 2"], finals.Select(c => c.Speaker!.Name).Distinct().Order());
+        Assert.All(finals.Where(c => c.Text.Contains("tally", StringComparison.OrdinalIgnoreCase)), c => Assert.Equal("Cowboy 1", c.Speaker!.Name));
+        Assert.Contains(finals, c => c.Text.Contains("tally", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static async Task<OpenFreqAdapter> ConnectAsync(FakeOpenFreq openFreq, string vad = "unused")
+    {
+        var connecting = OpenFreqAdapter.TryConnectAsync(vad, Ct, openFreq.PipeName);
+        await openFreq.ConnectedAsync();
+        return Assert.IsType<OpenFreqAdapter>(await connecting);
+    }
+}

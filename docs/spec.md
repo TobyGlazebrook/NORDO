@@ -143,7 +143,7 @@ The generic adapter works with either client, so both are supported from the fir
 | Speaker name | Voice match only | From stream metadata |
 | Overlapping calls | Likely garbled | Captioned separately |
 | Spoken replies | Needs a virtual audio cable | No cable |
-| Depends on | Nothing outside this project | A change accepted by OpenFreq, or a fork |
+| Depends on | Nothing outside this project | A patched OpenFreq, until they accept the change |
 
 The interface reports its capabilities, and the wizard and settings hide what the current adapter can’t do. Unknown values stay empty rather than being guessed.
 
@@ -174,8 +174,10 @@ record SpeakerGuess(string Id, string? Name, float Confidence);
 **OpenFreq** ([source code](https://github.com/UOAF/OpenFreq))
 
 - Each talker arrives as a separate stream, tagged with display name and frequency.
-- BMS allows one radio client at a time, so this app can’t connect as a second one. The adapter needs a small local interface inside OpenFreq that streams audio out and accepts replies.
-- Separate Radio 1 and Radio 2 pan settings let the generic adapter split its radios too.
+- BMS allows one radio client at a time, so this app can’t connect as a second one. The adapter uses a small local link inside OpenFreq that streams audio out and accepts replies. It's written, as [a patch and a build script](../integrations/openfreq/README.md), and hasn't been offered to OpenFreq yet.
+- In a test with OpenFreq's real server and network code, two callers talking over each other on one radio were captioned separately with the right names, and the other pilot heard a reply. It hasn't been tested in BMS.
+- The server refuses a client whose first two version numbers differ from its own, so a patched client must be built for the version the group's server runs.
+- Separate Radio 1 and Radio 2 pan settings let the generic adapter split its radios too. Panned fully left and right they separate completely, with none of IVC's leak. Guard plays through Radio 1's pan, so a centred call is labelled unknown, not Guard.
 
 ### Technology choices
 
@@ -282,7 +284,7 @@ Accuracy on real radio audio is the largest risk, which is why it is tested firs
 - [x] Does `offset = 2` separate the radios fully, or only partly? Only partly: 5.3 dB between the ears in the first IVC test. Labels were right, but overlapping calls need the leak removed.
 - [ ] Does turning a cockpit radio down reduce the captured audio, and by how much?
 - [ ] Can Windows 10 be supported? Microsoft lists [build 20348](https://learn.microsoft.com/en-us/windows/win32/api/audioclientactivationparams/ns-audioclientactivationparams-audioclient_process_loopback_params) as the minimum for per-process capture, which is newer than consumer Windows 10. Plan for Windows 11 and test Windows 10.
-- [ ] Would OpenFreq’s maintainers accept a local audio interface?
+- [ ] Would OpenFreq’s maintainers accept a local audio interface? The patch is ready to show them.
 - [x] What licence will this project use? MPL-2.0.
 - [ ] Which live values does BMS shared memory publish for T12?
 - [ ] Do the first testers fly in English or Greek? An English-only trial is little use to a Greek-speaking group.

@@ -20,7 +20,7 @@ public sealed class CaptionPipeline : IDisposable
     private readonly Action<long> _onRemoved;
 
     private readonly object _gate = new();
-    private readonly Dictionary<long, RadioName> _live = [];
+    private readonly Dictionary<long, CallStarted> _live = [];
     private readonly Queue<CallEnded> _ended = [];
     private readonly Dictionary<long, CallProgress> _progress = [];
     private readonly Task _worker;
@@ -48,8 +48,8 @@ public sealed class CaptionPipeline : IDisposable
             switch (radioEvent)
             {
                 case CallStarted started:
-                    _live[started.CallId] = started.Radio;
-                    _onCaption(new Caption(started.CallId, started.Radio, CaptionState.Receiving, []));
+                    _live[started.CallId] = started;
+                    _onCaption(new Caption(started.CallId, started.Radio, CaptionState.Receiving, [], started.Speaker));
                     break;
                 case CallProgress progress when _showPartial && _live.ContainsKey(progress.CallId):
                     _progress[progress.CallId] = progress; // Only the newest matters.
@@ -109,7 +109,7 @@ public sealed class CaptionPipeline : IDisposable
             if (ended is not null)
             {
                 var words = _marker.Mark(_recognizer.Transcribe(ended.Audio, final: true));
-                _onCaption(new Caption(ended.CallId, ended.Radio, words.Count > 0 ? CaptionState.Final : CaptionState.NotUnderstood, words));
+                _onCaption(new Caption(ended.CallId, ended.Radio, words.Count > 0 ? CaptionState.Final : CaptionState.NotUnderstood, words, ended.Speaker));
             }
             else if (progress is not null)
             {
@@ -117,8 +117,8 @@ public sealed class CaptionPipeline : IDisposable
                 lock (_gate)
                 {
                     // The call may have ended or been cancelled meanwhile.
-                    if (words.Count > 0 && _live.TryGetValue(progress.CallId, out var radio))
-                        _onCaption(new Caption(progress.CallId, radio, CaptionState.Partial, words));
+                    if (words.Count > 0 && _live.TryGetValue(progress.CallId, out var started))
+                        _onCaption(new Caption(progress.CallId, started.Radio, CaptionState.Partial, words, started.Speaker));
                 }
             }
         }

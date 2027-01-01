@@ -25,7 +25,7 @@
             <Panel Margin="0,2">
               <Border CornerRadius="6" Background="#0B141C"
                       Opacity="{Binding $parent[ItemsControl].((vm:OverlayViewModel)DataContext).Settings.Opacity}" />
-              <v:CaptionText Margin="12,6" Caption="{Binding Caption}"
+              <v:CaptionText Margin="12,6" SpeakerColour="{Binding SpeakerColour}" Caption="{Binding Caption}"
                              FontSize="{Binding $parent[ItemsControl].((vm:OverlayViewModel)DataContext).Settings.FontSize}" />
             </Panel>
           </DataTemplate>
