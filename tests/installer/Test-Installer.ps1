@@ -83,12 +83,33 @@ Assert-That 'the overlay is always on top' ($style -band $topmost)
 Assert-That 'the app runs below normal priority' ((Get-Process -Id $app.Id).PriorityClass -eq 'BelowNormal')
 
 Invoke-Button 'Move the overlay'
+
+# A bright full-screen window stands in for the game.
+$game = New-Object Windows.Forms.Form -Property @{ FormBorderStyle = 'None'; WindowState = 'Maximized'; BackColor = 'Magenta' }
+$game.Show()
+$game.Activate()
+foreach ($i in 1..30) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
 Save-Picture 'overlay-moving'
 $style = [long][Win]::GetWindowLongPtr($overlay, -20)
 Assert-That 'the overlay can be dragged while moving it' (-not ($style -band $passThrough))
 $rect = New-Object Win+Rect
 [void][Win]::GetWindowRect($overlay, [ref]$rect)
 Assert-That "the overlay is big enough to read ($($rect.Right - $rect.Left) x $($rect.Bottom - $rect.Top))" (($rect.Bottom - $rect.Top) -gt 120)
+
+$picture = [Drawing.Bitmap]::FromFile((Resolve-Path (Join-Path $Pictures 'overlay-moving.png')))
+$clear = 0; $tinted = 0; $solid = 0
+for ($x = $rect.Left + 10; $x -lt $rect.Right - 10; $x += 3) {
+    for ($y = $rect.Top + 4; $y -lt $rect.Bottom - 4; $y++) {
+        $c = $picture.GetPixel($x, $y)
+        if ($c.R -gt 240 -and $c.B -gt 240 -and $c.G -lt 15) { $clear++ }
+        elseif ($c.R -gt 50 -and $c.R -lt 100 -and $c.B -gt 50 -and $c.B -lt 110 -and $c.G -lt 40) { $tinted++ }
+        elseif ($c.R -lt 30 -and $c.B -lt 50) { $solid++ }
+    }
+}
+$picture.Dispose()
+Assert-That "the game shows between captions ($clear clear points)" ($clear -gt 500)
+Assert-That "the game shows through the caption background ($tinted tinted points, $solid solid)" ($tinted -gt 10000 -and $tinted -gt 2 * $solid)
+$game.Close()
 Assert-That 'the overlay did not take focus' ([Win]::GetForegroundWindow() -ne $overlay)
 
 Invoke-Button 'Done moving'
