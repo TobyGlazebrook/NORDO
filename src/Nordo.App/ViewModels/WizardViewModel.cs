@@ -34,6 +34,11 @@ public sealed partial class WizardViewModel : ObservableObject
         OpenFreqProcess = app.Settings.OpenFreqProcess;
         FontSize = app.Settings.Overlay.FontSize;
         ModelReady = app.Models.Ready;
+        // The overlay's text size can also be changed by scrolling over it.
+        app.Overlay.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(OverlayViewModel.Settings)) FontSize = app.Overlay.Settings.FontSize;
+        };
     }
 
     public ObservableCollection<BmsInstall> Installs { get; } = [];

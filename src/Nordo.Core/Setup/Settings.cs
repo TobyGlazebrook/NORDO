@@ -11,6 +11,9 @@ public enum VoiceClient { Ivc, OpenFreq }
 
 public sealed record OverlaySettings
 {
+    public const double MinWidth = 300;
+    public const double MaxWidth = 2000;
+
     /// <summary>In screen pixels. Null until the user has placed it.</summary>
     public int? X { get; init; }
     public int? Y { get; init; }
@@ -52,7 +55,7 @@ public sealed record Settings
         Threads = Math.Clamp(Threads, 1, 8),
         Overlay = Overlay with
         {
-            Width = Math.Clamp(Overlay.Width, 300, 2000),
+            Width = Math.Clamp(Overlay.Width, OverlaySettings.MinWidth, OverlaySettings.MaxWidth),
             FontSize = Math.Clamp(Overlay.FontSize, 12, 60),
             Opacity = Math.Clamp(Overlay.Opacity, 0, 1),
             SecondsVisible = Math.Clamp(Overlay.SecondsVisible, 3, 120),

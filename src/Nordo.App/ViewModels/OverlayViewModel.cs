@@ -24,7 +24,10 @@ public sealed partial class OverlayViewModel : ObservableObject
     // Nobody talks for this long, so something has gone wrong and the line shouldn't stay for ever.
     private static readonly TimeSpan UnfinishedLimit = TimeSpan.FromSeconds(30);
 
+    private static readonly TimeSpan NoticeTime = TimeSpan.FromSeconds(8);
+
     private readonly Func<DateTime> _now;
+    private DateTime _noticeEnds;
 
     public OverlayViewModel(OverlaySettings settings, Func<DateTime>? now = null)
     {
@@ -40,6 +43,16 @@ public sealed partial class OverlayViewModel : ObservableObject
     /// <summary>While true the overlay can be dragged, shows a frame and doesn't let clicks through.</summary>
     [ObservableProperty]
     public partial bool IsMoving { get; set; }
+
+    /// <summary>A short message from the app itself, not a radio call.</summary>
+    [ObservableProperty]
+    public partial string? Notice { get; private set; }
+
+    public void Notify(string message)
+    {
+        Notice = message;
+        _noticeEnds = _now() + NoticeTime;
+    }
 
     public void Show(Caption caption)
     {
@@ -65,6 +78,7 @@ public sealed partial class OverlayViewModel : ObservableObject
     /// <summary>Takes away lines that have been up long enough. Called about once a second.</summary>
     public void Tidy()
     {
+        if (_now() >= _noticeEnds) Notice = null;
         for (var i = Lines.Count - 1; i >= 0; i--)
         {
             var finished = Lines[i].Caption.State is CaptionState.Final or CaptionState.NotUnderstood;

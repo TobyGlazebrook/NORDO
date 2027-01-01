@@ -67,6 +67,7 @@ public sealed class App : Application
         TrayIcon.SetIcons(this, [tray]);
 
         if (app.Settings.SetupComplete && models.Ready) app.Start();
+        _ = app.WatchBriefingAsync(CancellationToken.None);
         _ = main.CheckForUpdatesAsync();
     }
 

@@ -19,6 +19,8 @@ public static class Win {
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] public static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, int data, UIntPtr extra);
 }
 '@
 New-Item -ItemType Directory -Force $Pictures | Out-Null
@@ -82,7 +84,7 @@ Assert-That 'the overlay stays out of Alt+Tab' ($style -band $toolWindow)
 Assert-That 'the overlay is always on top' ($style -band $topmost)
 Assert-That 'the app runs below normal priority' ((Get-Process -Id $app.Id).PriorityClass -eq 'BelowNormal')
 
-Invoke-Button 'Move the overlay'
+Invoke-Button 'Move or resize the overlay'
 
 # A bright full-screen window stands in for the game.
 $game = New-Object Windows.Forms.Form -Property @{ FormBorderStyle = 'None'; WindowState = 'Maximized'; BackColor = 'Magenta' }
@@ -109,10 +111,37 @@ for ($x = $rect.Left + 10; $x -lt $rect.Right - 10; $x += 3) {
 $picture.Dispose()
 Assert-That "the game shows between captions ($clear clear points)" ($clear -gt 500)
 Assert-That "the game shows through the caption background ($tinted tinted points, $solid solid)" ($tinted -gt 10000 -and $tinted -gt 2 * $solid)
+
+# Drag each side with the real mouse, the way a person would.
+function Move-Side([int]$From, [int]$By) {
+    $y = [int](($rect.Top + $rect.Bottom) / 2)
+    [void][Win]::SetCursorPos($From, $y); Start-Sleep -Milliseconds 200
+    [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 200
+    foreach ($i in 1..10) { [void][Win]::SetCursorPos($From + [int]($By * $i / 10), $y); Start-Sleep -Milliseconds 50 }
+    [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 500
+    $after = New-Object Win+Rect
+    [void][Win]::GetWindowRect($overlay, [ref]$after)
+    $after
+}
+$wider = Move-Side ($rect.Right - 6) 100
+Assert-That "dragging the right side widens it ($($rect.Left)-$($rect.Right) to $($wider.Left)-$($wider.Right))" ([Math]::Abs($wider.Right - $rect.Right - 100) -le 3 -and $wider.Left -eq $rect.Left)
+$narrower = Move-Side ($wider.Left + 6) 60
+Assert-That "dragging the left side narrows it ($($narrower.Left)-$($narrower.Right))" ([Math]::Abs($narrower.Left - $wider.Left - 60) -le 3 -and [Math]::Abs($narrower.Right - $wider.Right) -le 3)
+$saved = (Get-Content (Join-Path $data 'settings.json') -Raw | ConvertFrom-Json).overlay.width
+Assert-That "the new width is saved ($saved)" ([Math]::Abs($saved - 660) -le 6)
 $game.Close()
 Assert-That 'the overlay did not take focus' ([Win]::GetForegroundWindow() -ne $overlay)
 
-Invoke-Button 'Done moving'
+Invoke-Button 'Done'
+
+# Print a briefing the way BMS does, while the app is running.
+New-Item -ItemType Directory -Force (Join-Path $bms 'User\Briefings') | Out-Null
+Copy-Item (Join-Path $PSScriptRoot '..\..\spike\samples\briefing.txt') (Join-Path $bms 'User\Briefings\briefing.txt')
+(Get-Item (Join-Path $bms 'User\Briefings\briefing.txt')).LastWriteTime = Get-Date
+[void](Get-Button ([char]0x2713 + ' Briefing printed for Mako5'))
+Write-Host 'ok: the app noticed the printed briefing'
+Save-Picture 'briefing'
+
 $style = [long][Win]::GetWindowLongPtr($overlay, -20)
 Assert-That 'clicks go through again afterwards' ($style -band $passThrough)
 

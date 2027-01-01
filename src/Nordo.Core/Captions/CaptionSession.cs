@@ -54,22 +54,6 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         Report(SessionState.Stopped, StoppedMessage);
     }
 
-    /// <summary>Reads the briefing at most once per call, because BMS rewrites it whenever the pilot presses Print.</summary>
-    public static (Briefing? Briefing, string? Problem) ReadBriefing(Settings settings)
-    {
-        if (!settings.UseBriefing || settings.BmsFolder is null) return (null, null);
-        var path = new BmsInstall(settings.BmsFolder).BriefingFile;
-        if (!File.Exists(path)) return (null, "No printed briefing was found. Press Print on the BMS briefing screen so Nordo knows the callsigns.");
-        try
-        {
-            return (Briefing.Load(path), null);
-        }
-        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
-        {
-            return (null, $"The BMS briefing couldn't be read. {e.Message}");
-        }
-    }
-
     private async Task<int> WaitForClientAsync(CancellationToken ct)
     {
         while (true)
@@ -86,8 +70,8 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         Report(SessionState.Loading, "Loading the speech model.");
         var (layout, layoutProblem) = Layout(processId);
-        var (briefing, problem) = ReadBriefing(settings);
-        var briefingTime = BriefingTime();
+        var briefingTime = BriefingTime(); // Before reading it, so a change during the read is noticed.
+        var briefing = BriefingStatus.Check(settings.BmsFolder, settings.UseBriefing, null, DateTime.Now).Briefing;
 
         using var source = new ProcessLoopback(processId);
         using var adapter = new GenericAdapter(source, models.Vad, layout);
@@ -95,9 +79,7 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         _ = pipeline.Completion.ContinueWith(_ => Cancel(stop), TaskScheduler.Default);
         _ = Task.Run(() => WatchAsync(processId, briefingTime, stop), CancellationToken.None);
 
-        var warning = layoutProblem ?? problem;
-        var names = briefing is null ? "" : $" Using the briefing for {briefing.Flight ?? "your flight"}, printed {briefing.Printed}.";
-        Report(SessionState.Listening, $"Listening to {settings.ProcessName}.{names}", warning);
+        Report(SessionState.Listening, $"Listening to {settings.ProcessName}.", layoutProblem);
         log.Write($"Listening to {settings.ProcessName}. Radios separated: {layout.Separated}. Briefing: {briefing is not null}.");
 
         adapter.Run(pipeline.Accept, stop.Token);

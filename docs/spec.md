@@ -28,7 +28,7 @@ The idea started with a question from a BMS player, who asked how deaf pilots co
 
 | Need | Where it's covered |
 | --- | --- |
-| Voice from IVC or OpenFreq shown as text over BMS | C1 to C8 |
+| Voice from IVC or OpenFreq shown as text over BMS | C1 to C9 |
 | Replies without speaking, because some deaf pilots may not speak clearly | T1 to T6 |
 | Replies without much typing, because a keyboard is awkward while flying | T10; typing (T7) is for quiet moments |
 | The pilot's own commands, grouped in layers | T10 and T11 |
@@ -49,8 +49,9 @@ A wrong bearing or a wrong name is worse than a gap, so the app shows doubt rath
 | C4 | Highlight the pilot’s own callsign and urgent words such as “break” and “missile”. |
 | C5 | Mark low-confidence words, especially numbers. Never silently correct a number. Not in v0.1: see below. |
 | C6 | Bias recognition towards callsigns, brevity terms and an editable word list. |
-| C7 | Let the user set overlay position, text size, opacity and how long lines stay. The overlay never takes focus or mouse clicks from BMS. |
+| C7 | Let the user set overlay position, text size, opacity and how long lines stay. Position, width and text size can be set with the mouse. The overlay never takes focus or mouse clicks from BMS. |
 | C8 | Warn when a radio is off or turned down so far that captions will suffer. |
+| C9 | Show whether this mission's briefing has been printed, which flight it is for and when. Confirm each new one on the overlay, and warn when it looks like an earlier mission's. |
 
 C5 is on hold because Parakeet's own confidence scores don't pick out its mistakes. On two synthetic clips, marking every word scored below 0.5 caught 28 of 93 wrong words but also marked 83 of 433 correct ones. Marks that unreliable would teach pilots to ignore them, so v0.1 says plainly that it can't show doubt.
 

@@ -6,10 +6,12 @@ using System.IO.Compression;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Nordo.App;
 using Nordo.App.Platform;
 using Nordo.App.ViewModels;
 using Nordo.App.Views;
+using Nordo.Core.Bms;
 using Nordo.Core.Captions;
 using Nordo.Core.Radio;
 using Nordo.Core.Setup;
@@ -133,6 +135,116 @@ public sealed class AppTests : IDisposable
         Picture(overlay, "12-overlay-moving");
         overlay.Close();
     }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task The_overlay_resizes_with_the_mouse() => Session.Dispatch(() =>
+    {
+        var app = Create();
+        var main = new MainViewModel(app);
+        var home = new MainWindow(app) { DataContext = main };
+        home.Show();
+        var overlay = new OverlayWindow(app);
+        overlay.Show();
+
+        void Drag(double from, double to)
+        {
+            overlay.MouseDown(new Point(from, 60), MouseButton.Left);
+            overlay.MouseMove(new Point(to, 60));
+            overlay.MouseUp(new Point(to, 60), MouseButton.Left);
+        }
+
+        Drag(615, 715);
+        Assert.Equal(620, app.Settings.Overlay.Width); // Only while it's being moved.
+
+        app.Overlay.ShowSamples();
+        app.Overlay.IsMoving = true;
+        overlay.CaptureRenderedFrame();
+        Drag(615, 748);
+        Assert.Equal((753, 753), (app.Settings.Overlay.Width, overlay.Width));
+
+        overlay.CaptureRenderedFrame();
+        var right = overlay.Position.X + 753;
+        Drag(5, 58);
+        Assert.Equal(700, app.Settings.Overlay.Width);
+        Assert.Equal(right, overlay.Position.X + 700); // The other side stays put.
+
+        overlay.CaptureRenderedFrame();
+        Drag(695, 10);
+        Assert.Equal(OverlaySettings.MinWidth, app.Settings.Overlay.Width);
+
+        overlay.MouseWheel(new Point(100, 60), new Vector(0, 1));
+        Assert.Equal(23, app.Settings.Overlay.FontSize);
+
+        // The settings screen must follow, or its next change would undo this.
+        main.Settings.MaxLines = 4;
+        Assert.Equal((300, 23, 4), (app.Settings.Overlay.Width, app.Settings.Overlay.FontSize, app.Settings.Overlay.MaxLines));
+        overlay.Close();
+        home.Close();
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task The_app_shows_when_a_briefing_is_printed() => Session.Dispatch(() =>
+    {
+        var folder = FakeBms("");
+        var file = Path.Combine(folder, "User", "Briefings", "briefing.txt");
+        var app = Create();
+        app.Update(s => s with { SetupComplete = true, BmsFolder = folder });
+        var main = new MainViewModel(app);
+        var window = new MainWindow(app) { DataContext = main };
+        window.Show();
+        var overlay = new OverlayWindow(app);
+        overlay.Show();
+        void Look(DateTime? bmsStarted, bool announce = true) =>
+            app.SetBriefing(BriefingStatus.Check(folder, true, bmsStarted, DateTime.Now), announce);
+
+        Look(null, announce: false);
+        Assert.Contains("No briefing printed yet", main.BriefingTitle);
+
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "briefing.txt"), file);
+        File.SetLastWriteTime(file, DateTime.Now.AddMinutes(-1));
+        Look(DateTime.Now.AddMinutes(-10));
+        Assert.Equal("✓ Briefing printed for Mako5", main.BriefingTitle);
+        Assert.Contains("Mako, Cyborg, Gamble, Sentry, Copper", main.BriefingDetail);
+        Assert.Equal("✓ Briefing read: Mako5, 5 callsigns", app.Overlay.Notice);
+        Picture(window, "13-briefing");
+        Picture(overlay, "14-briefing-notice");
+
+        Look(DateTime.Now); // BMS was restarted after it was printed.
+        Assert.Contains("looks old", main.BriefingTitle);
+
+        File.WriteAllText(file, "<html></html>");
+        Look(null);
+        Assert.Contains("couldn't be read", main.BriefingTitle);
+        Assert.StartsWith("✗", app.Overlay.Notice);
+        window.Close();
+        overlay.Close();
+    }, TestContext.Current.CancellationToken);
+
+    [Theory]
+    [InlineData(11, BriefingState.Ready)]
+    [InlineData(13, BriefingState.Old)]
+    public void A_briefing_from_an_earlier_day_is_old(int hours, BriefingState expected)
+    {
+        var folder = FakeBms("");
+        var file = Path.Combine(folder, "User", "Briefings", "briefing.txt");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "briefing.txt"), file);
+        var now = DateTime.Now;
+        File.SetLastWriteTime(file, now.AddHours(-hours));
+        Assert.Equal(expected, BriefingStatus.Check(folder, true, null, now).State);
+    }
+
+    [Fact]
+    public void A_notice_leaves_by_itself()
+    {
+        var now = DateTime.UnixEpoch;
+        var overlay = new OverlayViewModel(new OverlaySettings(), () => now);
+        overlay.Notify("Hello");
+        overlay.Tidy();
+        Assert.NotNull(overlay.Notice);
+        now = now.AddSeconds(8);
+        overlay.Tidy();
+        Assert.Null(overlay.Notice);
+    }
 
     [Fact]
     public void Captions_leave_after_their_time_and_late_words_do_not_bring_them_back()

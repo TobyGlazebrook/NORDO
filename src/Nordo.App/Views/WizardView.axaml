@@ -78,7 +78,7 @@
         </StackPanel>
 
         <StackPanel Spacing="12" IsVisible="{Binding IsOverlay}">
-          <TextBlock Text="Sample captions are now on your screen in a blue frame. Drag them to where you want captions in the game. Somewhere near the top centre keeps them clear of the HUD and the displays." />
+          <TextBlock Text="Sample captions are now on your screen in a blue frame. Drag them to where you want captions in the game, and drag either side to make them wider or narrower. Somewhere near the top centre keeps them clear of the HUD and the displays." />
           <v:LabelledSlider Label="Text size" Value="{Binding FontSize}" Minimum="12" Maximum="60" Unit="pt" />
           <TextBlock Classes="heading" Text="What the samples mean" />
           <TextBlock Text="Underlined: your own callsign." />

@@ -5,6 +5,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Nordo.App.Platform;
+using Nordo.Core.Bms;
 using Nordo.Core.Captions;
 using Nordo.Core.Setup;
 
@@ -22,8 +23,10 @@ public sealed partial class MainViewModel : ObservableObject
         _updater = updater;
         Settings = new SettingsViewModel(app);
         app.StatusChanged += RefreshStatus;
+        app.BriefingChanged += RefreshBriefing;
         if (!app.Settings.SetupComplete) RunSetup();
         RefreshStatus();
+        RefreshBriefing();
     }
 
     public SettingsViewModel Settings { get; }
@@ -46,6 +49,12 @@ public sealed partial class MainViewModel : ObservableObject
     public partial string? Warning { get; set; }
 
     [ObservableProperty]
+    public partial string BriefingTitle { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string BriefingDetail { get; set; } = "";
+
+    [ObservableProperty]
     public partial string ToggleText { get; set; } = "";
 
     [ObservableProperty]
@@ -55,7 +64,7 @@ public sealed partial class MainViewModel : ObservableObject
     public partial bool IsFailed { get; set; }
 
     [ObservableProperty]
-    public partial string MoveText { get; set; } = "Move the overlay";
+    public partial string MoveText { get; set; } = "Move or resize the overlay";
 
     /// <summary>Set when a new version has been downloaded.</summary>
     [ObservableProperty]
@@ -84,7 +93,7 @@ public sealed partial class MainViewModel : ObservableObject
         overlay.IsMoving = !overlay.IsMoving;
         if (overlay.IsMoving) overlay.ShowSamples();
         else overlay.Clear();
-        MoveText = overlay.IsMoving ? "Done moving" : "Move the overlay";
+        MoveText = overlay.IsMoving ? "Done" : "Move or resize the overlay";
     }
 
     [RelayCommand]
@@ -100,6 +109,26 @@ public sealed partial class MainViewModel : ObservableObject
         Settings.Reload();
         if (!_app.IsRunning) _app.Start();
         RefreshStatus();
+    }
+
+    private void RefreshBriefing()
+    {
+        var status = _app.Briefing;
+        var flight = status.Briefing?.Flight ?? "your flight";
+        var printed = status.PrintedAt is not { } at ? "" : at.Date == DateTime.Today ? $"today at {at:HH:mm}" : $"on {at:d MMMM} at {at:HH:mm}";
+        (BriefingTitle, BriefingDetail) = status.State switch
+        {
+            BriefingState.Ready => ($"✓ Briefing printed for {flight}",
+                $"Printed {printed}. Listening for: {string.Join(", ", status.Briefing!.Callsigns.Select(c => char.ToUpperInvariant(c[0]) + c[1..]))}."),
+            BriefingState.Old => ("⚠ This briefing looks old",
+                $"It was printed for {flight} {printed}. Press Print on the BMS briefing screen to use this mission's callsigns."),
+            BriefingState.NotPrinted => ("⚠ No briefing printed yet",
+                "Press Print on the BMS briefing screen, so NordoBMS knows the callsigns in your package."),
+            BriefingState.Unreadable => ("✗ The briefing couldn't be read", status.Problem ?? ""),
+            _ => ("Briefing not in use", _app.Settings.BmsFolder is null
+                ? "NordoBMS doesn't know where Falcon BMS is. Run setup again to choose its folder."
+                : "You can turn this on in Settings, so NordoBMS knows the callsigns in your package."),
+        };
     }
 
     private void RefreshStatus()

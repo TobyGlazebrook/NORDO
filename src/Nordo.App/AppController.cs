@@ -6,6 +6,7 @@ using System.IO.Compression;
 using Avalonia.Threading;
 using Nordo.App.Platform;
 using Nordo.App.ViewModels;
+using Nordo.Core.Bms;
 using Nordo.Core.Captions;
 using Nordo.Core.Setup;
 using Nordo.Core.Speech;
@@ -35,7 +36,10 @@ public sealed class AppController
     public SessionStatus Status { get; private set; } = new(SessionState.Stopped, CaptionSession.StoppedMessage);
     public bool IsRunning => _stop is not null;
 
+    public BriefingStatus Briefing { get; private set; } = new(BriefingState.NotUsed);
+
     public event Action? StatusChanged;
+    public event Action? BriefingChanged;
 
     /// <summary>Saves the change. Captions need <see cref="RestartAsync"/> to notice anything but the overlay.</summary>
     public void Update(Func<Settings, Settings> change)
@@ -43,6 +47,33 @@ public sealed class AppController
         Settings = change(Settings).Checked();
         _store.Save(Settings);
         Overlay.Settings = Settings.Overlay;
+    }
+
+    /// <summary>Looks for a newly printed briefing until cancelled, whether or not captions are running.</summary>
+    public async Task WatchBriefingAsync(CancellationToken ct)
+    {
+        for (var first = true; !ct.IsCancellationRequested; first = false)
+        {
+            var settings = Settings;
+            var found = await Task.Run(() => BriefingStatus.Check(settings.BmsFolder, settings.UseBriefing, BriefingStatus.FindBmsStart(), DateTime.Now), ct);
+            SetBriefing(found, announce: !first);
+            await Task.Delay(TimeSpan.FromSeconds(2), ct);
+        }
+    }
+
+    /// <param name="announce">Show new briefings on the overlay, because the pilot is probably looking at BMS.</param>
+    internal void SetBriefing(BriefingStatus found, bool announce)
+    {
+        var printed = found.PrintedAt is not null && found.PrintedAt != Briefing.PrintedAt;
+        var changed = printed || found.State != Briefing.State;
+        Briefing = found;
+        if (!changed) return;
+        BriefingChanged?.Invoke();
+        if (!announce || !printed) return;
+        if (found is { State: BriefingState.Ready, Briefing: { } briefing })
+            Overlay.Notify($"✓ Briefing read: {briefing.Flight ?? "your flight"}, {briefing.Callsigns.Count} callsigns");
+        else if (found.State == BriefingState.Unreadable)
+            Overlay.Notify("✗ The briefing couldn't be read. See NordoBMS for why.");
     }
 
     public void Start()

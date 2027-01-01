@@ -18,6 +18,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         _app = app;
         Reload();
+        // The overlay can also be resized with the mouse.
+        app.Overlay.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(OverlayViewModel.Settings)) ReloadOverlay();
+        };
     }
 
     [ObservableProperty]
@@ -61,17 +66,25 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         _loading = true;
         var settings = _app.Settings;
-        FontSize = settings.Overlay.FontSize;
-        Width = settings.Overlay.Width;
-        Opacity = settings.Overlay.Opacity * 100;
-        SecondsVisible = settings.Overlay.SecondsVisible;
-        MaxLines = settings.Overlay.MaxLines;
         OwnCallsign = settings.OwnCallsign;
         UseBriefing = settings.UseBriefing;
         Callsigns = string.Join(Environment.NewLine, settings.Callsigns);
         UrgentWords = string.Join(Environment.NewLine, settings.UrgentWords);
         ShowPartial = settings.ShowPartial;
         Threads = settings.Threads;
+        _loading = false;
+        ReloadOverlay();
+    }
+
+    private void ReloadOverlay()
+    {
+        _loading = true;
+        var overlay = _app.Overlay.Settings;
+        FontSize = overlay.FontSize;
+        Width = overlay.Width;
+        Opacity = overlay.Opacity * 100;
+        SecondsVisible = overlay.SecondsVisible;
+        MaxLines = overlay.MaxLines;
         _loading = false;
     }
 

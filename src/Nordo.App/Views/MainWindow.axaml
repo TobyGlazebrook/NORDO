@@ -32,8 +32,15 @@
               </StackPanel>
             </Border>
 
+            <Border Background="#18808080" CornerRadius="6" Padding="14,10">
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding BriefingTitle}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock Text="{Binding BriefingDetail}" />
+              </StackPanel>
+            </Border>
+
             <TextBlock Classes="heading" Text="Before you fly" />
-            <TextBlock Text="1. Press Print on the BMS briefing screen, so NordoBMS knows the callsigns in your package." />
+            <TextBlock Text="1. Press Print on the BMS briefing screen for each new mission. The box above shows when it has worked." />
             <TextBlock Text="2. Run BMS in a window or borderless. Captions can't appear over exclusive full screen." />
             <TextBlock Text="3. Keep both radios switched on and turned up in the cockpit. NordoBMS captions what your voice client plays." />
 
@@ -48,7 +55,7 @@
         <ScrollViewer DataContext="{Binding Settings}">
           <StackPanel Spacing="10" Margin="8,16" x:DataType="vm:SettingsViewModel">
             <TextBlock Classes="heading" Text="Overlay" Margin="0" />
-            <TextBlock Classes="note" Text="These change straight away. Use Move the overlay on the Captions tab to see them." />
+            <TextBlock Classes="note" Text="These change straight away. Press Move or resize the overlay on the Captions tab to see them, or to change the size with your mouse." />
             <v:LabelledSlider Label="Text size" Value="{Binding FontSize}" Minimum="12" Maximum="60" Unit="pt" />
             <v:LabelledSlider Label="Width" Value="{Binding Width}" Minimum="300" Maximum="2000" Step="20" Unit="px" />
             <v:LabelledSlider Label="Background" Value="{Binding Opacity}" Minimum="0" Maximum="100" Step="5" Unit="%" />

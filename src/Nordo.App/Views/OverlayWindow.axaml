@@ -11,10 +11,14 @@
         WindowDecorations="None" Background="Transparent" TransparencyLevelHint="Transparent"
         Topmost="True" ShowActivated="False" ShowInTaskbar="False" CanResize="False"
         SizeToContent="Height" WindowStartupLocation="Manual">
-  <Border x:Name="Frame" BorderThickness="2" BorderBrush="Transparent" CornerRadius="8" Padding="4">
+  <Panel>
+    <Border x:Name="Frame" BorderThickness="2" BorderBrush="Transparent" CornerRadius="8" Padding="4">
     <StackPanel>
-      <TextBlock IsVisible="{Binding IsMoving}" Text="Drag this box to where you want captions" Foreground="White"
+      <TextBlock IsVisible="{Binding IsMoving}" Text="Drag to move. Drag either side to resize. Scroll to change the text size." Foreground="White"
                  Background="#CC10202E" Padding="10,6" FontSize="15" />
+      <Border IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}" CornerRadius="6" Background="#DD10202E" Padding="12,6" Margin="0,2">
+        <TextBlock Text="{Binding Notice}" Foreground="White" FontSize="{Binding Settings.FontSize}" />
+      </Border>
       <ItemsControl ItemsSource="{Binding Lines}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:CaptionLine">
@@ -29,4 +33,7 @@
       </ItemsControl>
     </StackPanel>
   </Border>
+    <Border IsVisible="{Binding IsMoving}" HorizontalAlignment="Left" Width="8" Height="56" CornerRadius="4" Background="#56B4E9" />
+    <Border IsVisible="{Binding IsMoving}" HorizontalAlignment="Right" Width="8" Height="56" CornerRadius="4" Background="#56B4E9" />
+  </Panel>
 </Window>
