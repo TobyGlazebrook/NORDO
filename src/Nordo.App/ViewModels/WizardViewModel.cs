@@ -1,0 +1,337 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Nordo.App.Platform;
+using Nordo.Core.Bms;
+using Nordo.Core.Captions;
+using Nordo.Core.Setup;
+using Nordo.Core.Speech;
+
+namespace Nordo.App.ViewModels;
+
+public enum WizardStep { Welcome, FindBms, VoiceClient, PrepareIvc, SpeechModel, Overlay, Replies, Test }
+
+/// <summary>Walks through setup. Each step can be repeated safely, and every result is shown rather than heard.</summary>
+public sealed partial class WizardViewModel : ObservableObject
+{
+    private readonly AppController _app;
+    private readonly Action _finished;
+    private CancellationTokenSource? _work;
+
+    public WizardViewModel(AppController app, Action finished)
+    {
+        _app = app;
+        _finished = finished;
+        foreach (var install in BmsInstall.Find()) Installs.Add(install);
+        if (app.Settings.BmsFolder is { } folder && BmsInstall.IsValid(folder) && Installs.All(i => i.Folder != folder))
+            Installs.Insert(0, new BmsInstall(folder));
+        SelectedInstall = Installs.FirstOrDefault(i => i.Folder == app.Settings.BmsFolder) ?? Installs.FirstOrDefault();
+        UseIvc = app.Settings.VoiceClient == VoiceClient.Ivc;
+        OpenFreqProcess = app.Settings.OpenFreqProcess;
+        FontSize = app.Settings.Overlay.FontSize;
+        WantsReplies = app.Settings.Replies.Enabled;
+        Cable = new CableSetupViewModel(app);
+        ModelReady = app.Models.Ready;
+        // The overlay's text size can also be changed by scrolling over it.
+        app.Overlay.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(OverlayViewModel.Settings)) FontSize = app.Overlay.Settings.FontSize;
+        };
+    }
+
+    public CableSetupViewModel Cable { get; }
+
+    [ObservableProperty]
+    public partial bool WantsReplies { get; set; }
+
+    public ObservableCollection<BmsInstall> Installs { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsWelcome), nameof(IsFindBms), nameof(IsVoiceClient), nameof(IsPrepareIvc),
+        nameof(IsSpeechModel), nameof(IsOverlay), nameof(IsReplies), nameof(IsTest), nameof(Progress), nameof(NextText), nameof(StepTitle))]
+    [NotifyCanExecuteChangedFor(nameof(NextCommand), nameof(BackCommand))]
+    public partial WizardStep Step { get; set; }
+
+    public bool IsWelcome => Step == WizardStep.Welcome;
+    public bool IsFindBms => Step == WizardStep.FindBms;
+    public bool IsVoiceClient => Step == WizardStep.VoiceClient;
+    public bool IsPrepareIvc => Step == WizardStep.PrepareIvc;
+    public bool IsSpeechModel => Step == WizardStep.SpeechModel;
+    public bool IsOverlay => Step == WizardStep.Overlay;
+    public bool IsReplies => Step == WizardStep.Replies;
+    public bool IsTest => Step == WizardStep.Test;
+
+    private List<WizardStep> Steps =>
+        Enum.GetValues<WizardStep>().Where(s => s != WizardStep.PrepareIvc || (UseIvc && (SelectedInstall is not null || Step == WizardStep.Welcome))).ToList();
+
+    public string Progress => $"Step {Steps.IndexOf(Step) + 1} of {Steps.Count}";
+    public string NextText => Step == WizardStep.Test ? "Finish" : "Next";
+
+    public string StepTitle => Step switch
+    {
+        WizardStep.Welcome => "Welcome to NordoBMS",
+        WizardStep.FindBms => "Find Falcon BMS",
+        WizardStep.VoiceClient => "Choose your voice client",
+        WizardStep.PrepareIvc => "Show which radio is talking",
+        WizardStep.SpeechModel => "Download the speech model",
+        WizardStep.Overlay => "Place the captions",
+        WizardStep.Replies => "Talk without a microphone (optional)",
+        _ => "Test everything",
+    };
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Progress), nameof(InstallsFound))]
+    public partial BmsInstall? SelectedInstall { get; set; }
+
+    public bool InstallsFound => Installs.Count > 0;
+
+    [ObservableProperty]
+    public partial string? FindProblem { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Progress), nameof(UseOpenFreq))]
+    public partial bool UseIvc { get; set; }
+
+    public bool UseOpenFreq
+    {
+        get => !UseIvc;
+        set => UseIvc = !value;
+    }
+
+    [ObservableProperty]
+    public partial string OpenFreqProcess { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SeparateRadiosCommand))]
+    public partial bool RadiosSeparated { get; set; }
+
+    [ObservableProperty]
+    public partial string IvcMessage { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(NextCommand), nameof(DownloadCommand))]
+    public partial bool ModelReady { get; set; }
+
+    [ObservableProperty]
+    public partial string ModelMessage { get; set; } = "";
+
+    [ObservableProperty]
+    public partial double ModelProgress { get; set; }
+
+    [ObservableProperty]
+    public partial bool ModelProgressUnknown { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(NextCommand), nameof(BackCommand), nameof(DownloadCommand), nameof(RunTestCommand))]
+    public partial bool IsBusy { get; set; }
+
+    [ObservableProperty]
+    public partial double FontSize { get; set; }
+
+    [ObservableProperty]
+    public partial string TestMessage { get; set; } = "";
+
+    public ObservableCollection<TestLine> TestLines { get; } = [];
+
+    /// <summary>Checks a folder the user picked by hand.</summary>
+    public void UseFolder(string folder)
+    {
+        if (!BmsInstall.IsValid(folder))
+        {
+            FindProblem = "That doesn't look like a Falcon BMS folder. Choose the one that contains the Bin and User folders.";
+            return;
+        }
+        FindProblem = null;
+        var install = Installs.FirstOrDefault(i => i.Folder == folder) ?? new BmsInstall(folder);
+        if (!Installs.Contains(install)) Installs.Add(install);
+        SelectedInstall = install;
+        OnPropertyChanged(nameof(InstallsFound));
+    }
+
+    private bool CanGoNext => !IsBusy && (Step != WizardStep.SpeechModel || ModelReady);
+    private bool CanGoBack => !IsBusy && Step != WizardStep.Welcome;
+
+    [RelayCommand(CanExecute = nameof(CanGoNext))]
+    private void Next()
+    {
+        Leave();
+        if (Step == WizardStep.Test)
+        {
+            _app.Overlay.Clear();
+            _app.Update(s => s with { SetupComplete = true });
+            _finished();
+            return;
+        }
+        var steps = Steps;
+        Step = steps[steps.IndexOf(Step) + 1];
+        Enter();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanGoBack))]
+    private void Back()
+    {
+        Leave();
+        var steps = Steps;
+        Step = steps[steps.IndexOf(Step) - 1];
+        Enter();
+    }
+
+    private void Leave()
+    {
+        _app.Update(s => s with
+        {
+            BmsFolder = SelectedInstall?.Folder,
+            VoiceClient = UseIvc ? VoiceClient.Ivc : VoiceClient.OpenFreq,
+            Replies = s.Replies with { Enabled = WantsReplies },
+            OpenFreqProcess = ProgramName(OpenFreqProcess) is { Length: > 0 } name ? name : s.OpenFreqProcess,
+        });
+        if (Step != WizardStep.Overlay) return;
+        _app.Overlay.IsMoving = false;
+        _app.Overlay.Clear();
+    }
+
+    private static string ProgramName(string typed) =>
+        typed.Trim() is var name && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
+
+    private async void Enter()
+    {
+        switch (Step)
+        {
+            case WizardStep.PrepareIvc:
+                RefreshIvc();
+                break;
+            case WizardStep.Overlay:
+                // Real captions would get in the way of the samples and the test.
+                await _app.StopAsync();
+                _app.Overlay.ShowSamples();
+                _app.Overlay.IsMoving = true;
+                break;
+            case WizardStep.Replies:
+                Cable.Refresh();
+                break;
+        }
+    }
+
+    partial void OnFontSizeChanged(double value)
+    {
+        if (Step == WizardStep.Overlay) _app.Update(s => s with { Overlay = s.Overlay with { FontSize = value } });
+    }
+
+    private void RefreshIvc()
+    {
+        RadiosSeparated = SelectedInstall is { } bms && IvcSettings.ReadLayout(bms.IvcSettingsFile).Separated;
+        IvcMessage = RadiosSeparated ? "IVC is already set up to do this. You don't need to change anything." : "";
+    }
+
+    private bool CanSeparate => !RadiosSeparated;
+
+    [RelayCommand(CanExecute = nameof(CanSeparate))]
+    private void SeparateRadios()
+    {
+        if (SelectedInstall is not { } bms) return;
+        try
+        {
+            var original = IvcSettings.Apply(bms.IvcSettingsFile);
+            // Keep the first original, in case this is run again after the pilot has changed it.
+            _app.Update(s => s with { IvcOriginalOffset = s.IvcOriginalOffset ?? original });
+            RefreshIvc();
+            IvcMessage = CaptionSession.FindProcess("IVC Client") is null
+                ? "Done. IVC will use this the next time it starts."
+                : "Done. IVC is running now, so close it and start it again to use this.";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _app.Log.Write($"IVC settings couldn't be changed: {e.Message}");
+            IvcMessage = $"Windows didn't allow this file to be changed. You can do it yourself: open {bms.IvcSettingsFile} and add the line offset = 2. You can also skip this step.";
+        }
+    }
+
+    private bool CanDownload => !IsBusy && !ModelReady;
+
+    [RelayCommand(CanExecute = nameof(CanDownload))]
+    private async Task Download()
+    {
+        IsBusy = true;
+        _work = new CancellationTokenSource();
+        var progress = new Progress<DownloadProgress>(p =>
+        {
+            if (!IsBusy) return;
+            ModelMessage = p.Step;
+            ModelProgressUnknown = p.Fraction is null;
+            ModelProgress = (p.Fraction ?? 0) * 100;
+        });
+        try
+        {
+            ModelMessage = "Starting the download.";
+            await Task.Run(() => _app.Models.EnsureAsync(progress, _work.Token));
+            ModelMessage = "";
+        }
+        catch (OperationCanceledException)
+        {
+            ModelMessage = "Cancelled.";
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            _app.Log.Write($"Model download failed: {e.Message}");
+            ModelMessage = e is HttpRequestException ? "The download failed. Check your internet connection, then try again." : e.Message;
+        }
+        finally
+        {
+            _work.Dispose();
+            _work = null;
+            ModelProgressUnknown = false;
+            ModelReady = _app.Models.Ready;
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private void Cancel() => _work?.Cancel();
+
+    private bool CanTest => !IsBusy;
+
+    [RelayCommand(CanExecute = nameof(CanTest))]
+    private async Task RunTest()
+    {
+        IsBusy = true;
+        TestLines.Clear();
+        TestMessage = "Playing three sample calls. Watch for captions on the overlay. This takes about 15 seconds.";
+        _app.Overlay.Clear();
+        _work = new CancellationTokenSource();
+        try
+        {
+            var result = await CaptureTest.RunAsync(_app.Models, _app.Settings.Threads,
+                c => Avalonia.Threading.Dispatcher.UIThread.Post(() => _app.Overlay.Show(c)),
+                id => Avalonia.Threading.Dispatcher.UIThread.Post(() => _app.Overlay.Remove(id)), _work.Token);
+            ShowResult(result);
+        }
+        finally
+        {
+            _work.Dispose();
+            _work = null;
+            IsBusy = false;
+        }
+    }
+
+    internal void ShowResult(CaptureTestResult result)
+    {
+        TestLines.Clear();
+        foreach (var (radio, text) in new[] { ("UHF", result.Uhf), ("VHF", result.Vhf), ("Guard", result.Guard) })
+            TestLines.Add(new TestLine(radio, text is not null, text ?? "Nothing was captioned."));
+        _app.Log.Write($"Capture test: passed {result.Passed}. {result.Error}");
+        TestMessage = result.Passed
+            ? "Everything works. Press Finish, then start your voice client."
+            : result.Error is { } error
+                ? $"The test couldn't run. {error}"
+                : "Some calls weren't captioned. Check that NordoBMS isn't muted in the Windows volume mixer and that a sound device is connected, then try again.";
+    }
+}
+
+public sealed record TestLine(string Radio, bool Passed, string Text)
+{
+    public string Result => Passed ? "✓ Pass" : "✗ Fail";
+}

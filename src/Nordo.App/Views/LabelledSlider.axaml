@@ -1,0 +1,15 @@
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+     License, v. 2.0. If a copy of the MPL was not distributed with this
+     file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:Nordo.App.Views"
+             x:Class="Nordo.App.Views.LabelledSlider" x:Name="Root">
+  <Grid ColumnDefinitions="190,*,110" ColumnSpacing="12">
+    <TextBlock VerticalAlignment="Center" Text="{Binding #Root.Label}" />
+    <Slider Grid.Column="1" Value="{Binding #Root.Value, Mode=TwoWay}" Minimum="{Binding #Root.Minimum}" Maximum="{Binding #Root.Maximum}"
+            TickFrequency="{Binding #Root.Step}" SmallChange="{Binding #Root.Step}" IsSnapToTickEnabled="True"
+            AutomationProperties.Name="{Binding #Root.Label}" />
+    <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{Binding #Root.Shown}" />
+  </Grid>
+</UserControl>

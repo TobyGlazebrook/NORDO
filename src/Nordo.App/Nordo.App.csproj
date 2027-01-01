@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>NordoBMS</AssemblyName>
+    <Product>NordoBMS</Product>
+    <Company>Nordo</Company>
+    <ApplicationIcon>Assets/nordo.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets/nordo.ico;Assets/captions.html" />
+    <None Include="Assets/test-calls.wav" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../THIRD-PARTY-NOTICES.md;../../LICENSE" CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="Nordo.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="System.Speech" Version="10.0.16" />
+    <PackageReference Include="Vortice.DirectInput" Version="3.9.0" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
+    <ProjectReference Include="../Nordo.Core/Nordo.Core.csproj" />
+  </ItemGroup>
+
+</Project>

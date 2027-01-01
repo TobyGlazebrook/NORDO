@@ -1,0 +1,27 @@
+name: OpenFreq link
+
+on:
+  push:
+    paths: ['integrations/openfreq/**', '.github/workflows/openfreq.yml']
+  pull_request:
+    paths: ['integrations/openfreq/**', '.github/workflows/openfreq.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      # Nothing is uploaded: OpenFreq and the BASS library it includes aren't ours to hand out.
+      - name: Patch and build OpenFreq
+        shell: pwsh
+        run: ./integrations/openfreq/Build-OpenFreq.ps1 -Source "$env:RUNNER_TEMP/openfreq" -Output "$env:RUNNER_TEMP/client"
+      - name: Run OpenFreq's tests, including the link's
+        run: dotnet test "${{ runner.temp }}/openfreq/OpenFreq.Client.Tests"

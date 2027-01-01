@@ -1,0 +1,65 @@
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+     License, v. 2.0. If a copy of the MPL was not distributed with this
+     file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Nordo.App.ViewModels"
+        xmlns:v="using:Nordo.App.Views"
+        x:Class="Nordo.App.Views.OverlayWindow"
+        x:DataType="vm:OverlayViewModel"
+        Title="NordoBMS captions"
+        WindowDecorations="None" Background="Transparent" TransparencyLevelHint="Transparent"
+        Topmost="True" ShowActivated="False" ShowInTaskbar="False" CanResize="False"
+        SizeToContent="Height" WindowStartupLocation="Manual">
+  <Panel>
+    <Border x:Name="Frame" BorderThickness="2" BorderBrush="Transparent" CornerRadius="8" Padding="4">
+    <StackPanel>
+      <TextBlock IsVisible="{Binding IsMoving}" Text="Drag to move. Drag either side to resize. Scroll to change the text size." Foreground="White"
+                 Background="#CC10202E" Padding="10,6" FontSize="15" />
+      <Border IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}" CornerRadius="6" Background="#DD10202E" Padding="12,6" Margin="0,2">
+        <TextBlock Text="{Binding Notice}" Foreground="White" FontSize="{Binding Settings.FontSize}" />
+      </Border>
+      <Border IsVisible="{Binding IsRecording}" HorizontalAlignment="Left" CornerRadius="6" Background="#DD10202E" Padding="10,3" Margin="0,2">
+        <TextBlock Text="● Recording" Foreground="#FF9B8F" FontWeight="SemiBold" FontSize="15" />
+      </Border>
+      <ItemsControl ItemsSource="{Binding Lines}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:CaptionLine">
+            <Panel Margin="0,2">
+              <Border CornerRadius="6" Background="#0B141C"
+                      Opacity="{Binding $parent[ItemsControl].((vm:OverlayViewModel)DataContext).Settings.Opacity}" />
+              <v:CaptionText Margin="12,6" SpeakerColour="{Binding SpeakerColour}" Caption="{Binding Caption}"
+                             FontSize="{Binding $parent[ItemsControl].((vm:OverlayViewModel)DataContext).Settings.FontSize}" />
+            </Panel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <ItemsControl ItemsSource="{Binding Replies}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:ReplyLine">
+            <Border CornerRadius="6" Background="#DD10202E" Padding="12,6" Margin="0,2">
+              <TextBlock Text="{Binding Text}" Foreground="White" FontSize="{Binding $parent[ItemsControl].((vm:OverlayViewModel)DataContext).Settings.FontSize}" />
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Border IsVisible="{Binding Menu, Converter={x:Static ObjectConverters.IsNotNull}}" CornerRadius="6" Background="#EE10202E"
+              BorderBrush="#56B4E9" BorderThickness="2" Padding="12,8" Margin="0,2">
+        <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,*">
+          <TextBlock Grid.ColumnSpan="2" Text="{Binding MenuTitle}" Foreground="#56B4E9" FontWeight="Bold" FontSize="{Binding Settings.FontSize}" Margin="0,0,0,4" />
+          <TextBlock Grid.Row="1" Grid.Column="0" IsVisible="{Binding Menu.Up, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}"
+                     Text="{Binding Menu.Up, StringFormat='↑  {0}'}" Foreground="White" FontSize="{Binding Settings.FontSize}" Margin="0,3,10,3" />
+          <TextBlock Grid.Row="1" Grid.Column="1" IsVisible="{Binding Menu.Right, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}"
+                     Text="{Binding Menu.Right, StringFormat='→  {0}'}" Foreground="White" FontSize="{Binding Settings.FontSize}" Margin="0,3,10,3" />
+          <TextBlock Grid.Row="2" Grid.Column="0" IsVisible="{Binding Menu.Down, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}"
+                     Text="{Binding Menu.Down, StringFormat='↓  {0}'}" Foreground="White" FontSize="{Binding Settings.FontSize}" Margin="0,3,10,3" />
+          <TextBlock Grid.Row="2" Grid.Column="1" IsVisible="{Binding Menu.Left, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}"
+                     Text="{Binding Menu.Left, StringFormat='←  {0}'}" Foreground="White" FontSize="{Binding Settings.FontSize}" Margin="0,3,10,3" />
+        </Grid>
+      </Border>
+    </StackPanel>
+  </Border>
+    <Border IsVisible="{Binding IsMoving}" HorizontalAlignment="Left" Width="8" Height="56" CornerRadius="4" Background="#56B4E9" />
+    <Border IsVisible="{Binding IsMoving}" HorizontalAlignment="Right" Width="8" Height="56" CornerRadius="4" Background="#56B4E9" />
+  </Panel>
+</Window>

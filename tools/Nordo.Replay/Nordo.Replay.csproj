@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Nordo.Core/Nordo.Core.csproj" />
+    <InternalsVisibleTo Include="Nordo.Tests" />
+  </ItemGroup>
+
+</Project>

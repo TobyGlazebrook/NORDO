@@ -1,0 +1,40 @@
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+     License, v. 2.0. If a copy of the MPL was not distributed with this
+     file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Nordo.App.ViewModels"
+             x:Class="Nordo.App.Views.CableSetupView"
+             x:DataType="vm:CableSetupViewModel">
+  <StackPanel Spacing="10">
+    <TextBlock Text="NordoBMS talks by holding BMS's own transmit key and playing the reply into a virtual audio cable, which your voice client uses as its microphone." />
+
+    <TextBlock Classes="heading" Text="1. The cable" />
+    <TextBlock Text="{Binding CableStatus}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+    <TextBlock Classes="note" Text="VB-CABLE is free, and its makers accept donations. After installing it, restart your PC." />
+    <WrapPanel ItemSpacing="10" LineSpacing="10">
+      <Button Content="Open the VB-CABLE website" Click="OnDownload" />
+      <Button Content="Check again" Command="{Binding RefreshCommand}" />
+      <Button Content="Test the cable" Command="{Binding TestCommand}" />
+    </WrapPanel>
+    <TextBlock Text="{Binding TestMessage}" AutomationProperties.LiveSetting="Polite" />
+    <TextBlock Text="Cable to play into" />
+    <ComboBox ItemsSource="{Binding Devices}" SelectedItem="{Binding Device}" HorizontalAlignment="Stretch" AutomationProperties.Name="Cable to play into" />
+
+    <TextBlock Classes="heading" Text="2. Your voice client's microphone" />
+    <StackPanel Spacing="10" IsVisible="{Binding IsIvc}">
+      <TextBlock Text="NordoBMS can set this in IVC's settings file. The file is backed up first, and uninstalling NordoBMS puts it back." />
+      <WrapPanel ItemSpacing="10" LineSpacing="10">
+        <Button Content="Use the cable in IVC" Command="{Binding UseCableInIvcCommand}" />
+        <Button Content="Undo" Command="{Binding UndoIvcCommand}" />
+      </WrapPanel>
+      <TextBlock Text="{Binding IvcMessage}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+    </StackPanel>
+    <TextBlock Text="{Binding OpenFreqAdvice}" IsVisible="{Binding IsOpenFreq}" />
+    <TextBlock Classes="note" Text="If you also talk, open your microphone's properties in Windows' sound control panel. Under Listen, turn on Listen to this device and choose the cable." />
+
+    <TextBlock Classes="heading" Text="3. BMS's transmit keys" />
+    <TextBlock Text="{Binding KeyStatus}" AutomationProperties.LiveSetting="Polite" />
+    <TextBlock Classes="note" Text="These come from the key file that BMS is using. BMS must be the window in front when you reply." />
+  </StackPanel>
+</UserControl>

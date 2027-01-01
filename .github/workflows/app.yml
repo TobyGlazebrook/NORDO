@@ -1,0 +1,103 @@
+name: App
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  # Never pull_request_target, which would run a stranger's code with write access.
+  # There's no path filter, because merging waits for these jobs and would wait forever if they never ran.
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  AVALONIA_TELEMETRY_OPTOUT: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/cache@v4
+        with:
+          path: models
+          key: models-parakeet-v2-int8
+      # Build machines have no sound devices. This gives the sound tests one. It isn't shipped with NordoBMS.
+      - name: Install VB-CABLE
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack43.zip -OutFile cable.zip
+          Expand-Archive cable.zip cable
+          # Windows asks whether to trust the driver's maker unless they're already trusted.
+          $signer = (Get-AuthenticodeSignature (Get-ChildItem cable/*.cat | Select-Object -First 1)).SignerCertificate
+          $store = [Security.Cryptography.X509Certificates.X509Store]::new('TrustedPublisher', 'LocalMachine')
+          $store.Open('ReadWrite'); $store.Add($signer); $store.Close()
+          Start-Process cable/VBCABLE_Setup_x64.exe -ArgumentList '-i', '-h' -Wait
+          Start-Service audiosrv
+          # Windows treats the cable's far end as a microphone, which build machines block.
+          foreach ($hive in 'HKLM:', 'HKCU:') {
+            foreach ($key in 'microphone', 'microphone\NonPackaged') {
+              $path = "$hive\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$key"
+              New-Item $path -Force | Out-Null
+              Set-ItemProperty $path Value Allow
+            }
+          }
+          Get-PnpDevice -Class AudioEndpoint, Media -ErrorAction SilentlyContinue | Format-Table Status, FriendlyName
+      # Names the test if one hangs.
+      - run: dotnet test tests/Nordo.Tests -c Release --blame-hang-timeout 3m --blame-hang-dump-type none --logger "console;verbosity=detailed"
+        env:
+          NORDO_MODELS: ${{ github.workspace }}/models
+
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          # A tag such as v0.1.2 sets the version.
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.1.0' }
+          dotnet tool restore
+          dotnet publish src/Nordo.App -c Release -r win-x64 --self-contained -o publish -p:Version=$version
+          dotnet vpk pack -u NordoBMS -v $version -p publish -e NordoBMS.exe --packTitle=NordoBMS --packAuthors=Nordo -i src/Nordo.App/Assets/nordo.ico -o releases
+      - name: Install, use and uninstall it
+        shell: pwsh
+        run: tests/installer/Test-Installer.ps1 -Setup releases/NordoBMS-win-Setup.exe -Pictures pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: pictures
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: releases
+
+  # Leaves a draft, so a person decides when it goes out.
+  release:
+    if: github.ref_type == 'tag'
+    needs: [test, installer]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+          path: releases
+      - run: gh release create "$GITHUB_REF_NAME" releases/* --repo "$GITHUB_REPOSITORY" --draft --prerelease --title "NordoBMS $GITHUB_REF_NAME (trial)"
+        env:
+          GH_TOKEN: ${{ github.token }}
