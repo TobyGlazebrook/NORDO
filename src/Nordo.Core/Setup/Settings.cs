@@ -47,6 +47,8 @@ public sealed record Settings
     public IReadOnlyList<string> Callsigns { get; init; } = [];
     public IReadOnlyList<string> UrgentWords { get; init; } = ["break", "missile", "defending", "defensive", "mayday", "eject", "abort"];
     public bool ShowPartial { get; init; } = true;
+    /// <summary>Also show captions as a web page on this PC, for VR.</summary>
+    public bool CaptionPage { get; init; }
     public int Threads { get; init; } = 2;
     public OverlaySettings Overlay { get; init; } = new();
     public ReplySettings Replies { get; init; } = new();

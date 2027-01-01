@@ -12,7 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets/nordo.ico" />
+    <AvaloniaResource Include="Assets/nordo.ico;Assets/captions.html" />
     <None Include="Assets/test-calls.wav" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../THIRD-PARTY-NOTICES.md;../../LICENSE" CopyToOutputDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="Nordo.Tests" />

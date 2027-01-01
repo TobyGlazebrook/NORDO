@@ -207,7 +207,7 @@ record SpeakerGuess(string Id, string? Name, float Confidence);
 
 Planned for after the desktop trial. The desktop overlay doesn't show inside a headset, and most BMS pilots who fly in VR use OpenXR, which has no widely supported way for one app to draw over another. Recognition and the captions themselves stay the same; only the drawing changes.
 
-1. **Try first: feed [OpenKneeboard](https://openkneeboard.com).** It already draws in OpenXR games and can show other windows or web pages in the headset, so the app could offer its captions as one of those. Not yet tested with BMS.
+1. **Try first: feed [OpenKneeboard](https://openkneeboard.com).** It already draws in OpenXR games and can show other windows or web pages in the headset, so the app offers its captions, replies and menu as a page at `http://localhost:47810/`. It's off by default, and only this PC can open it. Not yet tested in a headset.
 2. **If that isn't good enough: our own OpenXR API layer.** This small add-on loads into the game and draws the captions there. It gives full control of placement, but is native code running inside BMS, so a fault could crash the game.
 
 Either way it needs testing by someone with a headset, because text size and placement matter more there.

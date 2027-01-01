@@ -77,6 +77,12 @@
             <TextBlock Classes="note" Text="Turn this off if BMS stutters during radio calls. Captions then appear when each call ends." />
             <v:LabelledSlider Label="Processor threads" Value="{Binding Threads}" Minimum="1" Maximum="8" />
 
+            <TextBlock Classes="heading" Text="Virtual reality" />
+            <CheckBox IsChecked="{Binding CaptionPage}" Content="Also show captions as a web page on this PC" />
+            <TextBlock Classes="note" Text="The overlay doesn't show inside a headset. OpenKneeboard can: in its settings, add a Web Dashboard tab with this address. It hasn't been tested in a headset yet." />
+            <SelectableTextBlock Text="{Binding PageAddress}" FontFamily="Consolas,monospace" />
+            <TextBlock Text="{Binding PageProblem}" AutomationProperties.LiveSetting="Polite" />
+
             <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,10">
               <Button Classes="accent" Content="Save and apply" Command="{Binding SaveCommand}" />
               <TextBlock VerticalAlignment="Center" Text="{Binding Saved}" AutomationProperties.LiveSetting="Polite" />

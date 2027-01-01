@@ -57,6 +57,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial bool ShowPartial { get; set; }
 
     [ObservableProperty]
+    public partial bool CaptionPage { get; set; }
+
+    public string PageAddress => Nordo.App.CaptionPage.Address;
+
+    [ObservableProperty]
+    public partial string? PageProblem { get; set; }
+
+    [ObservableProperty]
     public partial double Threads { get; set; }
 
     [ObservableProperty]
@@ -72,6 +80,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         UrgentWords = string.Join(Environment.NewLine, settings.UrgentWords);
         ShowPartial = settings.ShowPartial;
         Threads = settings.Threads;
+        CaptionPage = settings.CaptionPage;
         _loading = false;
         ReloadOverlay();
     }
@@ -93,6 +102,13 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnOpacityChanged(double value) => SaveOverlay();
     partial void OnSecondsVisibleChanged(double value) => SaveOverlay();
     partial void OnMaxLinesChanged(double value) => SaveOverlay();
+
+    partial void OnCaptionPageChanged(bool value)
+    {
+        if (_loading) return;
+        _app.Update(s => s with { CaptionPage = value });
+        PageProblem = _app.Page.Show(value);
+    }
 
     private void SaveOverlay()
     {

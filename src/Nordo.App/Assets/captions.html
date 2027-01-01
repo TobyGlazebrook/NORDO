@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+     License, v. 2.0. If a copy of the MPL was not distributed with this
+     file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+<html lang="en">
+<meta charset="utf-8">
+<title>NordoBMS captions</title>
+<style>
+  /* Text grows with the width of the page, so it stays readable at whatever size the headset shows it. */
+  body { margin: 0; padding: 2vw; background: #10161a; color: #fff; font: 4vw/1.35 "Segoe UI", sans-serif; }
+  p { margin: 0 0 1.5vw; }
+  b { margin-right: .5em; }
+  .uhf { color: #56b4e9; } .vhf { color: #e69f00; } .guard { color: #f0e442; } .unknown, .quiet { color: #c8d0d6; }
+  .speaker0 { color: #4cd6a8; } .speaker1 { color: #f0a6cf; } .speaker2 { color: #ff8a4c; } .speaker3 { color: #8fa8ff; }
+  .partial { font-style: italic; color: #c8d0d6; }
+  .ownCallsign { font-weight: bold; text-decoration: underline; }
+  .urgent { font-weight: bold; font-style: normal; background: #fff; color: #8a1c00; padding: 0 .25em; }
+  #menu { border: .3vw solid #c8d0d6; border-radius: 1vw; padding: 1.5vw; margin-bottom: 1.5vw; }
+  #menu:empty { display: none; }
+</style>
+<div id="lines"></div>
+<div id="menu"></div>
+<div id="replies"></div>
+<p id="notice"></p>
+<script>
+  const names = { uhf: "UHF", vhf: "VHF", guard: "GUARD", unknown: "RADIO" };
+  const arrows = { up: "↑", right: "→", down: "↓", left: "←" };
+  const part = (type, text, kind) => Object.assign(document.createElement(type), { textContent: text, className: kind || "" });
+
+  function line(call) {
+    const shown = part("p", "");
+    shown.append(part("b", names[call.radio], call.radio));
+    if (call.speaker) shown.append(part("b", call.speaker + ":", "speaker" + call.speakerColour % 4));
+    if (call.state === "receiving") shown.append(part("span", "● receiving…", call.radio));
+    else if (call.state === "notUnderstood") shown.append(part("i", "(call not understood)", "quiet"));
+    else {
+      const words = part("span", "", call.state);
+      for (const word of call.words) words.append(part("span", word.text, word.emphasis), " ");
+      if (call.state === "partial") words.append("…");
+      shown.append(words);
+    }
+    return shown;
+  }
+
+  let last;
+  async function refresh() {
+    let text, now;
+    try { text = await (await fetch("/now")).text(); now = JSON.parse(text); }
+    catch { text = "closed"; now = { lines: [], replies: [], notice: "NordoBMS isn't running." }; }
+    if (text !== last) {
+      last = text;
+      lines.replaceChildren(...now.lines.map(line));
+      replies.replaceChildren(...now.replies.map(reply => part("p", reply)));
+      notice.textContent = now.notice || "";
+      menu.replaceChildren(...!now.menu ? [] : [part("p", now.menuTitle),
+        ...Object.entries(arrows).filter(([way]) => now.menu[way]).map(([way, arrow]) => part("div", arrow + "  " + now.menu[way]))]);
+    }
+    setTimeout(refresh, 200);
+  }
+  refresh();
+</script>
+</html>

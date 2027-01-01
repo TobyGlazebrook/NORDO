@@ -70,6 +70,7 @@ public sealed class App : Application
 
         if (app.Settings.SetupComplete && models.Ready) app.Start();
         else _ = app.RestartAsync(); // Spoken replies work without captions.
+        app.Page.Show(app.Settings.CaptionPage);
         _ = app.WatchBriefingAsync(CancellationToken.None);
         _ = main.CheckForUpdatesAsync();
     }

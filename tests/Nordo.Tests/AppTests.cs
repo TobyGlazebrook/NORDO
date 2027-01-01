@@ -282,6 +282,38 @@ public sealed class AppTests : IDisposable
         Assert.Equal("Seen", replies.Layers[0].Name);
     }, TestContext.Current.CancellationToken);
 
+    /// <summary>The page for VR shows the same things as the overlay.</summary>
+    [Fact]
+    public Task The_caption_page_shows_the_overlay() => Session.Dispatch(async () =>
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var app = Create();
+        var settings = new SettingsViewModel(app) { CaptionPage = true };
+        Assert.Null(settings.PageProblem);
+        using var http = new HttpClient { BaseAddress = new Uri(CaptionPage.Address) };
+        Assert.Contains("<html", await http.GetStringAsync("/", ct));
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await http.GetAsync("/settings.json", ct)).StatusCode);
+
+        app.Overlay.ShowSamples();
+        app.Overlay.Show(new Caption(9, RadioName.Vhf, CaptionState.Final, [new CaptionWord("Copy")], new Speaker("p", "<b>Cowboy 1</b>")));
+        app.Overlay.Notify("✓ Briefing read");
+        app.Overlay.Menu = new MenuView(RadioName.Uhf, "Answers", "Copy", "Wilco", null, null);
+        var now = await http.GetStringAsync("/now", ct);
+        if (Environment.GetEnvironmentVariable("NORDO_SCREENSHOTS") is { } folder) await File.WriteAllTextAsync(Path.Combine(folder, "now.json"), now, ct);
+        using var json = System.Text.Json.JsonDocument.Parse(now);
+        Assert.Equal(5, json.RootElement.GetProperty("lines").GetArrayLength());
+        Assert.Equal("vhf", json.RootElement.GetProperty("lines")[4].GetProperty("radio").GetString());
+        Assert.Equal("ownCallsign", json.RootElement.GetProperty("lines")[0].GetProperty("words")[0].GetProperty("emphasis").GetString());
+
+        // Another website could point its own name at this PC, so any name but localhost is refused.
+        using var disguised = new HttpRequestMessage(HttpMethod.Get, "/now") { Headers = { Host = "example.com" } };
+        Assert.False((await http.SendAsync(disguised, ct)).IsSuccessStatusCode);
+
+        settings.CaptionPage = false;
+        await Assert.ThrowsAsync<HttpRequestException>(() => http.GetStringAsync("/", ct));
+        return true;
+    }, TestContext.Current.CancellationToken);
+
     private static async Task Until(Func<bool> ready)
     {
         for (var i = 0; i < 250 && !ready(); i++) await Task.Delay(20);

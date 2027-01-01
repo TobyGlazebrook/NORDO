@@ -30,12 +30,14 @@ public sealed class AppController
         Log = log;
         Settings = store.Load();
         Overlay = new OverlayViewModel(Settings.Overlay);
+        Page = new CaptionPage(Overlay, log.Write);
     }
 
     public Settings Settings { get; private set; }
     public ModelStore Models { get; }
     public Log Log { get; }
     public OverlayViewModel Overlay { get; }
+    public CaptionPage Page { get; }
     public SessionStatus Status { get; private set; } = new(SessionState.Stopped, CaptionSession.StoppedMessage);
     /// <summary>Whether captions are wanted. Spoken replies can be on without them.</summary>
     public bool IsRunning { get; private set; }
@@ -134,6 +136,7 @@ public sealed class AppController
         Replies?.Dispose();
         await RestartAsync();
         Cable?.Dispose();
+        Page.Dispose();
     }
 
     private void Begin()
