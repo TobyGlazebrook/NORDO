@@ -27,12 +27,12 @@ internal sealed class SrsTransmissions
         }
     }
 
-    /// <returns>Who was last heard since then. Null if nobody was, or there was more than one.</returns>
-    public SrsTransmission? Latest(long since)
+    /// <returns>Who was last heard between these times. Null if nobody was, or there was more than one.</returns>
+    public SrsTransmission? Latest(long from, long to)
     {
         lock (_gate)
         {
-            var last = _moments.LastOrDefault(m => m.At >= since && m.Heard.Count > 0).Heard;
+            var last = _moments.LastOrDefault(m => m.At >= from && m.At <= to && m.Heard.Count > 0).Heard;
             return last is null ? null : Main([last]);
         }
     }

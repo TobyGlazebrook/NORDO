@@ -38,17 +38,24 @@ public sealed class GenericAdapter(IAudioSource source, string vadModel, StereoL
     public RadioCapabilities Capabilities =>
         RadioCapabilities.Captions | (layout.Separated ? RadioCapabilities.RadioLabels : 0);
 
+    /// <summary>When the sound behind the current event arrived, in milliseconds. A busy PC may get to it much later.</summary>
+    internal long HeardAt { get; private set; }
+
     public void Run(Action<RadioEvent> onEvent, CancellationToken ct)
     {
         using var tracker = new CallTracker(vadModel, layout, onEvent);
         // Process on another thread, so nothing delays the capture loop and drops audio.
-        using var blocks = new System.Collections.Concurrent.BlockingCollection<short[]>();
+        using var blocks = new System.Collections.Concurrent.BlockingCollection<(short[] Sound, long At)>();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var processing = Task.Run(() =>
         {
             try
             {
-                foreach (var block in blocks.GetConsumingEnumerable()) tracker.Accept(block);
+                foreach (var (sound, at) in blocks.GetConsumingEnumerable())
+                {
+                    HeardAt = at;
+                    tracker.Accept(sound);
+                }
                 tracker.Flush();
             }
             catch
@@ -60,7 +67,7 @@ public sealed class GenericAdapter(IAudioSource source, string vadModel, StereoL
 
         try
         {
-            source.Run(blocks.Add, stop.Token);
+            source.Run(sound => blocks.Add((sound, Environment.TickCount64)), stop.Token);
         }
         finally
         {

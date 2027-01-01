@@ -31,11 +31,11 @@ internal sealed class SrsAdapter(IAudioSource source, string vadModel, SrsTransm
         var shown = new ConcurrentDictionary<long, SrsTransmission>();
         _sound.Run(radioEvent =>
         {
-            var now = Environment.TickCount64;
+            var now = _sound.HeardAt;
             switch (radioEvent)
             {
                 case CallStarted started:
-                    if (heard.Latest(now - RecentMs) is not { } first) break;
+                    if (heard.Latest(now - RecentMs, now) is not { } first) break;
                     shown[started.CallId] = first;
                     radioEvent = started with { Radio = first.Radio, Speaker = first.Speaker, RadioLabel = first.Label };
                     break;

@@ -167,6 +167,7 @@ public sealed class AppTests : IDisposable
         var now = await http.GetStringAsync(CaptionPage.Address + "now", TestContext.Current.CancellationToken);
         Assert.Contains("\"radioLabel\":\"R2 305.000\"", now);
         overlay.Close();
+        return true; // Without a result, nothing waits for this.
     }, TestContext.Current.CancellationToken);
 
     [Fact]

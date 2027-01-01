@@ -58,9 +58,10 @@ public class SrsTests
         heard.Add(0, [CowboyOnVhf]);
         for (var at = 200; at <= 2000; at += 200) heard.Add(at, [ViperOnUhf]);
         Assert.Equal(ViperOnUhf, heard.During(0, 2000));
+        Assert.Equal(CowboyOnVhf, heard.Latest(-500, 100)); // Not whoever came after.
         Assert.Null(heard.During(5000, 6000));
-        Assert.Equal(ViperOnUhf, heard.Latest(1500));
-        Assert.Null(heard.Latest(2100));
+        Assert.Equal(ViperOnUhf, heard.Latest(1500, 2100));
+        Assert.Null(heard.Latest(2100, 2700));
     }
 
     [Fact]
@@ -90,7 +91,7 @@ public class SrsTests
         Assert.False(settings.UsesBms || settings.RepliesInUse || settings.BriefingInUse);
     }
 
-    /// <summary>Real speech at real speed, with SimpleRadio's reports about it arriving as they would.</summary>
+    /// <summary>Real speech at real speed, with SimpleRadio's reports about it arriving as they would, on a PC too busy to keep up.</summary>
     [Fact]
     public void Captions_each_call_with_its_radio_and_speaker()
     {
@@ -106,7 +107,11 @@ public class SrsTests
         using var adapter = new SrsAdapter(new PacedCalls(calls, srs), models.Vad, heard, feed);
         var captions = new ConcurrentQueue<Caption>();
         using (var pipeline = new CaptionPipeline(new ParakeetRecognizer(models.Parakeet, ["viper", "cowboy"], 2), new WordMarker(null, []), true, captions.Enqueue, _ => { }))
-            adapter.Run(pipeline.Accept, TestContext.Current.CancellationToken);
+            adapter.Run(e =>
+            {
+                pipeline.Accept(e);
+                if (e is CallStarted or CallProgress) Thread.Sleep(1200);
+            }, TestContext.Current.CancellationToken);
 
         var finals = captions.Where(c => c.State == CaptionState.Final).OrderBy(c => c.Id).ToList();
         foreach (var c in finals) TestContext.Current.TestOutputHelper?.WriteLine($"{c.RadioLabel} {c.Speaker?.Name}: {c.Text}");
