@@ -110,6 +110,7 @@ public sealed class TestRecorder(TimeSpan? limit = null) : IDisposable
     {
         if (!IsRecording) return;
         if (radioEvent is CallStarted started) Add(new RecordedEvent(0, "started", Call: started.CallId, Radio: started.Radio, Speaker: started.Speaker?.Name));
+        else if (radioEvent is CallSteppedOn stepped) Add(new RecordedEvent(0, "steppedOn", Call: stepped.CallId));
         else if (radioEvent is CallEnded ended) Add(new RecordedEvent(0, "ended", Call: ended.CallId, Radio: ended.Radio, Speaker: ended.Speaker?.Name));
     }
 

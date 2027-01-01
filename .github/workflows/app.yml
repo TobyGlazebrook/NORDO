@@ -68,22 +68,34 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          # A tag such as v0.1.2 sets the version.
-          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.1.0' }
+          # A tag such as v0.1.2 sets the version. Otherwise each build is newer than the last, and older than the release it leads to.
+          $next = ([xml](Get-Content Directory.Build.props)).SelectSingleNode('//Version').InnerText
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { "$next-test.$env:GITHUB_RUN_NUMBER" }
+          "VERSION=$version" >> $env:GITHUB_ENV
           dotnet tool restore
           dotnet publish src/Nordo.App -c Release -r win-x64 --self-contained -o publish -p:Version=$version
-          dotnet vpk pack -u NordoBMS -v $version -p publish -e NordoBMS.exe --packTitle=NordoBMS --packAuthors=Nordo -i src/Nordo.App/Assets/nordo.ico -o releases
-      - name: Install, use and uninstall it
+          dotnet vpk pack -u NordoBMS -v $version -p publish -e NordoBMS.exe --packTitle=NordoBMS --packAuthors=Nordo -i src/Nordo.App/Assets/nordo.ico --noPortable -o releases
+          # An older one, to check that the new one updates it. It isn't kept.
+          dotnet vpk pack -u NordoBMS -v 0.0.1 -p publish -e NordoBMS.exe --packTitle=NordoBMS --packAuthors=Nordo -i src/Nordo.App/Assets/nordo.ico --noPortable -o older
+      - name: Install, update, use and uninstall it
         shell: pwsh
-        run: tests/installer/Test-Installer.ps1 -Setup releases/NordoBMS-win-Setup.exe -Pictures pictures
+        run: tests/installer/Test-Installer.ps1 -Older older/NordoBMS-win-Setup.exe -Setup releases/NordoBMS-win-Setup.exe -Version $env:VERSION -Pictures pictures
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: pictures
           path: pictures
-      - uses: actions/upload-artifact@v4
+      # Downloads as the .exe itself. Older versions of this action always zip it.
+      - uses: actions/upload-artifact@v7
         with:
-          name: installer
+          path: releases/NordoBMS-win-Setup.exe
+          archive: false
+          if-no-files-found: error
+      # A release also needs the files that installed copies update from.
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag'
+        with:
+          name: release-files
           path: releases
 
   # Leaves a draft, so a person decides when it goes out.
@@ -96,8 +108,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: installer
+          name: release-files
           path: releases
-      - run: gh release create "$GITHUB_REF_NAME" releases/* --repo "$GITHUB_REPOSITORY" --draft --prerelease --title "NordoBMS $GITHUB_REF_NAME (trial)"
+      - run: gh release create "$GITHUB_REF_NAME" releases/* --repo "$GITHUB_REPOSITORY" --draft --prerelease --title "NordoBMS $GITHUB_REF_NAME (trial)" --notes "Download **NordoBMS-win-Setup.exe** and run it. The other files are for automatic updates."
         env:
           GH_TOKEN: ${{ github.token }}

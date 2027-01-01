@@ -73,6 +73,7 @@ public sealed class App : Application
         else _ = app.RestartAsync(); // Spoken replies work without captions.
         app.Page.Show(app.Settings.CaptionPage);
         _ = app.WatchBriefingAsync(CancellationToken.None);
+        _ = app.FollowGamesAsync(CancellationToken.None);
         _ = main.CheckForUpdatesAsync();
     }
 

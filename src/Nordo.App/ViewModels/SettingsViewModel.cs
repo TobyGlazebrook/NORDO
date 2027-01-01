@@ -2,6 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Nordo.Core.Setup;
@@ -17,7 +18,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public SettingsViewModel(AppController app)
     {
         _app = app;
-        Reload();
+        ShowGames();
         // The overlay can also be resized with the mouse.
         app.Overlay.PropertyChanged += (_, e) =>
         {
@@ -40,6 +41,15 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     public partial double MaxLines { get; set; }
+
+    public ObservableCollection<GameTab> Games { get; } = [];
+    public bool ChoosesGame => Games.Count > 1;
+
+    /// <summary>Whose callsigns are shown, which needn't be the game being played.</summary>
+    [ObservableProperty]
+    public partial GameTab? SelectedGame { get; set; }
+
+    private Game Game => SelectedGame?.Game ?? _app.Settings.Game;
 
     [ObservableProperty]
     public partial string OwnCallsign { get; set; } = "";
@@ -79,16 +89,46 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial string? Saved { get; set; }
 
-    public void Reload()
+    /// <summary>Shows the game being played. Setup can change which there are.</summary>
+    public void ShowGames()
+    {
+        _loading = true;
+        Games.Clear();
+        foreach (var game in _app.Settings.Games) Games.Add(new GameTab(game));
+        SelectedGame = Games.First(g => g.Game == _app.Settings.Game);
+        OnPropertyChanged(nameof(ChoosesGame));
+        Reload();
+    }
+
+    /// <summary>Changes to the game now being played, without losing anything typed.</summary>
+    public void Follow() => SelectedGame = Games.FirstOrDefault(g => g.Game == _app.Settings.Game) ?? SelectedGame;
+
+    partial void OnSelectedGameChanged(GameTab? oldValue, GameTab? newValue)
+    {
+        if (_loading || oldValue is null || newValue is null) return;
+        // Keep what was typed for the other game. It's used the next time captions start.
+        _app.Update(oldValue.Game, WithCallsigns);
+        ShowCallsigns();
+    }
+
+    private Settings WithCallsigns(Settings settings) => settings with { OwnCallsign = OwnCallsign.Trim(), Callsigns = Split(Callsigns) };
+
+    private void ShowCallsigns()
+    {
+        var settings = _app.Settings.For(Game);
+        OwnCallsign = settings.OwnCallsign;
+        Callsigns = string.Join(Environment.NewLine, settings.Callsigns);
+        UsesBms = settings.UsesBms;
+        OnPropertyChanged(nameof(OwnCallsignHint));
+    }
+
+    private void Reload()
     {
         _loading = true;
         var settings = _app.Settings;
-        OwnCallsign = settings.OwnCallsign;
+        ShowCallsigns();
         UseBriefing = settings.UseBriefing;
-        UsesBms = settings.UsesBms;
-        OnPropertyChanged(nameof(OwnCallsignHint));
         FixCallsigns = settings.FixCallsigns;
-        Callsigns = string.Join(Environment.NewLine, settings.Callsigns);
         UrgentWords = string.Join(Environment.NewLine, settings.UrgentWords);
         ShowPartial = settings.ShowPartial;
         Threads = settings.Threads;
@@ -141,12 +181,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task Save()
     {
-        _app.Update(s => s with
+        _app.Update(Game, s => WithCallsigns(s) with
         {
-            OwnCallsign = OwnCallsign.Trim(),
             UseBriefing = UseBriefing,
             FixCallsigns = FixCallsigns,
-            Callsigns = Split(Callsigns),
             UrgentWords = Split(UrgentWords),
             ShowPartial = ShowPartial,
             Threads = (int)Threads,

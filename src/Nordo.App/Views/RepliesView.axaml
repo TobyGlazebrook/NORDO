@@ -12,13 +12,23 @@
       <TextBlock Classes="title" Text="Speak from a button" />
       <TextBlock Text="Press a button, choose a phrase, and NordoBMS says it on the radio for you. You don't need a microphone, and it works with captions on or off." />
       <CheckBox IsChecked="{Binding Enabled}" Content="Turn on spoken replies" />
+      <TabStrip ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}" IsVisible="{Binding ChoosesGame}" AutomationProperties.Name="Game to change settings for">
+        <TabStrip.ItemTemplate><DataTemplate x:DataType="vm:GameTab"><TextBlock Text="{Binding Name}" FontSize="18" /></DataTemplate></TabStrip.ItemTemplate>
+      </TabStrip>
+      <TextBlock Classes="note" IsVisible="{Binding ChoosesGame}" Text="Buttons and transmit keys belong to the game chosen here. Your phrases and voice are the same in every game." />
       <TextBlock Text="{Binding Status}" AutomationProperties.LiveSetting="Polite" />
 
-      <Expander Header="Set up the cable and keys" IsVisible="{Binding NeedsCable}" HorizontalAlignment="Stretch">
+      <TextBlock Classes="heading" Text="When to talk" />
+      <RadioButton GroupName="When" IsChecked="{Binding WaitsForPilot}" Content="When I hold my own transmit key" />
+      <TextBlock Classes="note" Text="Choose a phrase, then hold your transmit key for whichever radio you want. NordoBMS talks while you hold it, and stops if you let go. The overlay shows each word as it's said, and when to let go. A phrase you don't use is dropped after 30 seconds." />
+      <RadioButton GroupName="When" IsChecked="{Binding PressesKey}" Content="As soon as I choose a phrase" />
+      <TextBlock Classes="note" Text="NordoBMS waits for a clear channel, then holds the transmit key for you." />
+
+      <Expander Header="Set up the cable" IsVisible="{Binding NeedsCable}" HorizontalAlignment="Stretch">
         <v:CableSetupView DataContext="{Binding Cable}" />
       </Expander>
 
-      <TextBlock IsVisible="{Binding UsesSrs}" Text="Replies go out on the radio you've selected in SimpleRadio. The menu shows which one that is. Most phrases start with your callsign, so type it on the Settings tab first." />
+      <TextBlock IsVisible="{Binding UsesSrs}" Text="Replies go out on the radio you've selected in SimpleRadio. Most phrases start with your callsign, so type it on the Settings tab first." />
 
       <TextBlock Classes="heading" Text="Buttons" />
       <TextBlock Classes="note" Text="A hat switch suits the four menu directions. Avoid buttons that your game already uses, because it still sees them." />
@@ -39,7 +49,7 @@
       <WrapPanel ItemSpacing="10" LineSpacing="10">
         <Button Content="Add a UHF button" Command="{Binding AddDirectUhfCommand}" IsVisible="{Binding ChoosesRadio}" />
         <Button Content="Add a VHF button" Command="{Binding AddDirectVhfCommand}" IsVisible="{Binding ChoosesRadio}" />
-        <Button Content="Add a button" Command="{Binding AddDirectUhfCommand}" IsVisible="{Binding UsesSrs}" />
+        <Button Content="Add a button" Command="{Binding AddDirectUhfCommand}" IsVisible="{Binding !ChoosesRadio}" />
       </WrapPanel>
 
       <TextBlock Classes="heading" Text="Type to speak" />
@@ -47,7 +57,7 @@
       <WrapPanel ItemSpacing="10" LineSpacing="10">
         <Button Content="Say on UHF" Command="{Binding SendUhfCommand}" IsVisible="{Binding ChoosesRadio}" />
         <Button Content="Say on VHF" Command="{Binding SendVhfCommand}" IsVisible="{Binding ChoosesRadio}" />
-        <Button Content="Say it" Command="{Binding SendUhfCommand}" IsVisible="{Binding UsesSrs}" />
+        <Button Content="Say it" Command="{Binding SendUhfCommand}" IsVisible="{Binding !ChoosesRadio}" />
       </WrapPanel>
 
       <TextBlock Classes="heading" Text="Voice" />
@@ -55,8 +65,8 @@
       <v:LabelledSlider Label="Speed" Value="{Binding Speed}" Minimum="-10" Maximum="10" />
 
       <TextBlock Classes="heading" Text="Phrases" />
-      <TextBlock Classes="note" Text="{}{callsign} becomes your callsign. For {bearing}, {range} and {altitude}, the menu asks you for the number. {fuel}, {heading}, {angels} and {bullseye} come from your jet when you press the button. Urgent phrases don't wait for others to finish talking." />
-      <TextBlock Classes="note" IsVisible="{Binding UsesSrs}" Text="{}DCS doesn't tell NordoBMS about your jet, so phrases with {fuel}, {heading}, {angels} or {bullseye} can't be sent. Change or remove them here." />
+      <TextBlock Classes="note" Text="{}{callsign} becomes your callsign. For {bearing}, {range} and {altitude}, the menu asks you for the number. {fuel}, {heading}, {angels} and {bullseye} come from your jet when it's said. If NordoBMS holds the key, urgent phrases don't wait for others to finish talking." />
+      <TextBlock Classes="note" IsVisible="{Binding UsesSrs}" Text="{}DCS doesn't tell NordoBMS about your jet, so phrases with {fuel}, {heading}, {angels} or {bullseye} can't be sent. The menu leaves a gap where they would be." />
       <ItemsControl ItemsSource="{Binding Layers}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:LayerRow">

@@ -37,14 +37,18 @@ public sealed partial class WizardViewModel : ObservableObject
         if (app.Settings.BmsFolder is { } folder && BmsInstall.IsValid(folder) && Installs.All(i => i.Folder != folder))
             Installs.Insert(0, new BmsInstall(folder));
         SelectedInstall = Installs.FirstOrDefault(i => i.Folder == app.Settings.BmsFolder) ?? Installs.FirstOrDefault();
-        Client = app.Settings.VoiceClient;
+        PlaysBms = app.Settings.Games.Contains(Game.Bms);
+        PlaysDcs = app.Settings.Games.Contains(Game.Dcs);
+        PlaysOther = app.Settings.Games.Contains(Game.Other);
+        BmsClient = app.Settings.For(Game.Bms).VoiceClient;
+        OtherClient = app.Settings.For(Game.Other).VoiceClient;
         OtherProcess = app.Settings.OtherProcess;
         SelectedDevice = app.Settings.ListenDevice is { Length: > 0 } device ? device : null;
         FindDevices();
         OpenFreqProcess = app.Settings.OpenFreqProcess;
         FontSize = app.Settings.Overlay.FontSize;
         WantsReplies = app.Settings.Replies.Enabled;
-        Cable = new CableSetupViewModel(app);
+        Cable = new CableSetupViewModel(app, game => app.Settings.Games.Contains(game));
         ModelReady = app.Models.Ready;
         // The overlay's text size can also be changed by scrolling over it.
         app.Overlay.PropertyChanged += (_, e) =>
@@ -78,9 +82,9 @@ public sealed partial class WizardViewModel : ObservableObject
     private List<WizardStep> Steps =>
         Enum.GetValues<WizardStep>().Where(s => s switch
         {
-            WizardStep.PrepareIvc => UseIvc && (SelectedInstall is not null || Step < WizardStep.FindBms),
-            WizardStep.FindBms => UseIvc || UseOpenFreq, // Only BMS has a briefing.
-            WizardStep.Replies => UseIvc || UseOpenFreq || UseSrs, // The others have no transmit key that NordoBMS can press.
+            WizardStep.PrepareIvc => PlaysBms && UseIvc && (SelectedInstall is not null || Step < WizardStep.FindBms),
+            WizardStep.FindBms => PlaysBms, // Only BMS has a briefing.
+            WizardStep.Replies => PlaysBms || PlaysDcs, // The others have no transmit key that NordoBMS can press.
             _ => true,
         }).ToList();
 
@@ -91,7 +95,7 @@ public sealed partial class WizardViewModel : ObservableObject
     {
         WizardStep.Welcome => "Welcome to NordoBMS",
         WizardStep.FindBms => "Find Falcon BMS",
-        WizardStep.VoiceClient => "Choose your voice app",
+        WizardStep.VoiceClient => "Choose your games",
         WizardStep.PrepareIvc => "Show which radio is talking",
         WizardStep.SpeechModel => "Download the speech model",
         WizardStep.Overlay => "Place the captions",
@@ -109,17 +113,46 @@ public sealed partial class WizardViewModel : ObservableObject
     public partial string? FindProblem { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Progress), nameof(UseIvc), nameof(UseOpenFreq), nameof(UseSrs), nameof(UseOther), nameof(UseDevice))]
+    [NotifyPropertyChangedFor(nameof(Progress))]
     [NotifyCanExecuteChangedFor(nameof(NextCommand))]
-    public partial VoiceClient Client { get; set; }
+    public partial bool PlaysBms { get; set; }
+
+    /// <summary>With SimpleRadio, the only voice client for it that NordoBMS knows.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Progress))]
+    [NotifyCanExecuteChangedFor(nameof(NextCommand))]
+    public partial bool PlaysDcs { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(NextCommand))]
+    public partial bool PlaysOther { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Progress), nameof(UseIvc), nameof(UseOpenFreq))]
+    public partial VoiceClient BmsClient { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UseOther), nameof(UseDevice))]
+    [NotifyCanExecuteChangedFor(nameof(NextCommand))]
+    public partial VoiceClient OtherClient { get; set; }
+
+    private Dictionary<Game, VoiceClient> Clients
+    {
+        get
+        {
+            var clients = new Dictionary<Game, VoiceClient>();
+            if (PlaysBms) clients[Game.Bms] = BmsClient;
+            if (PlaysDcs) clients[Game.Dcs] = VoiceClient.Srs;
+            if (PlaysOther) clients[Game.Other] = OtherClient;
+            return clients;
+        }
+    }
 
     // One for each radio button, which also says when it's been turned off.
-    public bool UseIvc { get => Client == VoiceClient.Ivc; set { if (value) Client = VoiceClient.Ivc; } }
-    public bool UseOpenFreq { get => Client == VoiceClient.OpenFreq; set { if (value) Client = VoiceClient.OpenFreq; } }
-    public bool UseSrs { get => Client == VoiceClient.Srs; set { if (value) Client = VoiceClient.Srs; } }
-    public bool UseOther { get => Client == VoiceClient.Other; set { if (value) Client = VoiceClient.Other; } }
-
-    public bool UseDevice { get => Client == VoiceClient.Device; set { if (value) Client = VoiceClient.Device; } }
+    public bool UseIvc { get => BmsClient == VoiceClient.Ivc; set { if (value) BmsClient = VoiceClient.Ivc; } }
+    public bool UseOpenFreq { get => BmsClient == VoiceClient.OpenFreq; set { if (value) BmsClient = VoiceClient.OpenFreq; } }
+    public bool UseOther { get => OtherClient == VoiceClient.Other; set { if (value) OtherClient = VoiceClient.Other; } }
+    public bool UseDevice { get => OtherClient == VoiceClient.Device; set { if (value) OtherClient = VoiceClient.Device; } }
 
     public ObservableCollection<VoiceApp> Apps { get; } = [];
 
@@ -190,8 +223,8 @@ public sealed partial class WizardViewModel : ObservableObject
     private bool CanGoNext => !IsBusy && Step switch
     {
         WizardStep.SpeechModel => ModelReady,
-        WizardStep.VoiceClient when UseOther => ProgramName(OtherProcess).Length > 0,
-        WizardStep.VoiceClient when UseDevice => SelectedDevice is not null,
+        WizardStep.VoiceClient when PlaysOther => UseOther ? ProgramName(OtherProcess).Length > 0 : SelectedDevice is not null,
+        WizardStep.VoiceClient => PlaysBms || PlaysDcs,
         _ => true,
     };
     private bool CanGoBack => !IsBusy && Step != WizardStep.Welcome;
@@ -223,10 +256,11 @@ public sealed partial class WizardViewModel : ObservableObject
 
     private void Leave()
     {
-        _app.Update(s => s with
+        // Going back with nothing chosen changes nothing.
+        var clients = Clients;
+        _app.Update(s => (clients.Count > 0 ? s.Playing(clients) : s) with
         {
             BmsFolder = SelectedInstall?.Folder,
-            VoiceClient = Client,
             OtherProcess = ProgramName(OtherProcess),
             ListenDevice = SelectedDevice ?? "",
             Replies = s.Replies with { Enabled = WantsReplies },

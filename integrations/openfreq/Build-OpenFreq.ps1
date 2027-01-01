@@ -12,7 +12,15 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
-if (Test-Path $Source) { throw "$Source already exists. Delete it, or choose another folder with -Source." }
+$exe = Join-Path $Output 'OpenFreq.Client.exe'
+if (Get-Process OpenFreq.Client -ErrorAction SilentlyContinue | Where-Object Path -eq $exe) { throw 'Close OpenFreq first, because this replaces it.' }
+
+if (Test-Path $Source) {
+    # The usual folder only holds an earlier download. One chosen with -Source might hold someone's work.
+    if ($PSBoundParameters.ContainsKey('Source')) { throw "$Source already exists. Delete it, or choose another folder with -Source." }
+    Write-Host "Replacing the earlier download in $Source"
+    Remove-Item $Source -Recurse -Force
+}
 
 # OpenFreq fetches its audio library over SSH, which needs a GitHub account. HTTPS doesn't.
 $https = 'url.https://github.com/.insteadOf=git@github.com:'
@@ -23,4 +31,4 @@ git -C $Source apply --whitespace=nowarn (Join-Path $PSScriptRoot 'companion-lin
 dotnet publish "$Source/OpenFreq.Client/OpenFreq.Client.csproj" -c Release -r win-x64 --self-contained true `
     -p:DebugType=none "-p:InformationalVersion=$Version" -o $Output
 Copy-Item "$Source/libs/OpenFreqAudio/OpenFreqAudio/Assets/windows/*.dll" $Output
-Write-Host "Built $Output\OpenFreq.Client.exe"
+Write-Host "Built $exe"

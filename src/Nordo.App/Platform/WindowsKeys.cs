@@ -72,10 +72,12 @@ internal static class WindowsKeys
         };
     }
 
-    public static bool BmsInFront() => InFront(name => name.StartsWith("Falcon BMS", StringComparison.OrdinalIgnoreCase));
+    public static bool InFront(Game game) => game switch { Game.Bms => BmsInFront(), Game.Dcs => DcsInFront(), _ => false };
+
+    public static bool BmsInFront() => InFront(name => Games.IsProgram(Game.Bms, name));
 
     /// <summary>SimpleRadio's own window counts too, because controllers use it without DCS in front.</summary>
-    public static bool DcsInFront() => InFront(name => name.Equals("DCS", StringComparison.OrdinalIgnoreCase) || name.Equals(VoiceApp.Srs, StringComparison.OrdinalIgnoreCase));
+    public static bool DcsInFront() => InFront(name => Games.IsProgram(Game.Dcs, name) || name.Equals(VoiceApp.Srs, StringComparison.OrdinalIgnoreCase));
 
     private static bool InFront(Func<string, bool> wanted)
     {

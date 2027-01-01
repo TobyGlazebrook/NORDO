@@ -32,6 +32,7 @@ public sealed partial class OverlayWindow : Window
         DataContext = app.Overlay;
         Width = app.Settings.Overlay.Width;
         app.Overlay.PropertyChanged += OnOverlayChanged;
+        app.GameChanged += Place;
         _timer.Tick += (_, _) =>
         {
             _app.Overlay.Tidy();
@@ -48,6 +49,7 @@ public sealed partial class OverlayWindow : Window
         {
             _timer.Stop();
             app.Overlay.PropertyChanged -= OnOverlayChanged;
+            app.GameChanged -= Place;
         };
     }
 

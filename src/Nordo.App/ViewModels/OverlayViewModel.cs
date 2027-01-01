@@ -26,28 +26,40 @@ public sealed partial class CaptionLine(Caption caption, DateTime changed, int s
 public sealed partial class ReplyLine(ReplyUpdate update, DateTime changed) : ObservableObject
 {
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Text))]
+    [NotifyPropertyChangedFor(nameof(Text), nameof(Lead), nameof(Said), nameof(Unsaid), nameof(Trail))]
     public partial ReplyUpdate Update { get; set; } = update;
 
     public DateTime Changed { get; set; } = changed;
 
     internal static string Name(RadioName radio) => radio == RadioName.Unknown ? "the selected radio" : radio.ToString().ToUpperInvariant();
 
-    public string Text
+    private string Radio => Update.RadioLabel ?? Name(Update.Radio);
+
+    public string Lead => Update.State switch
     {
-        get
-        {
-            var radio = Update.RadioLabel ?? Name(Update.Radio);
-            return Update.State switch
-            {
-                ReplyState.Waiting => $"… Waiting to say on {radio}: {Update.Text}",
-                ReplyState.Sending => $"▶ Saying on {radio}: {Update.Text}",
-                ReplyState.Sent => $"✓ Sent on {radio}: {Update.Text}",
-                ReplyState.Cancelled => $"✗ Stopped: {Update.Text}",
-                _ => $"✗ Not sent on {radio}: {Update.Text}. {Update.Problem}",
-            };
-        }
-    }
+        ReplyState.Waiting => $"… Waiting to say on {Radio}: ",
+        ReplyState.Ready => "● Hold your transmit key to say: ",
+        ReplyState.Sending when Update.Held => $"▶ Keep holding {Radio}: ",
+        ReplyState.Sending => $"▶ Saying on {Radio}: ",
+        ReplyState.Sent when Update.Held => $"✓ Let go. Said on {Radio}: ",
+        ReplyState.Sent => $"✓ Sent on {Radio}: ",
+        ReplyState.Partial when Update.Said == 0 => $"✗ You let go too early on {Radio}. Not said: ",
+        ReplyState.Partial => $"✗ You let go early on {Radio}. Said only: ",
+        ReplyState.Cancelled => "✗ Stopped: ",
+        _ when Update.Held => "✗ Not said: ",
+        _ => $"✗ Not sent on {Radio}: ",
+    };
+
+    private bool ShowsProgress => Update.State is ReplyState.Sending or ReplyState.Partial;
+
+    /// <summary>What the voice has reached, which the overlay marks.</summary>
+    public string Said => ShowsProgress ? Update.Text[..Update.Said] : "";
+
+    public string Unsaid => Update.State == ReplyState.Partial && Update.Said > 0 ? "" : ShowsProgress ? Update.Text[Update.Said..] : Update.Text;
+
+    public string Trail => Update.Problem is null ? "" : $". {Update.Problem}";
+
+    public string Text => Lead + Said + Unsaid + Trail;
 }
 
 /// <summary>Which captions are on screen, and for how long.</summary>
@@ -76,7 +88,7 @@ public sealed partial class OverlayViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(MenuTitle))]
     public partial MenuView? Menu { get; set; }
 
-    public string? MenuTitle => Menu is null ? null : $"Reply on {Menu.RadioLabel ?? ReplyLine.Name(Menu.Radio)}   {Menu.Title}";
+    public string? MenuTitle => Menu is null ? null : $"Reply{(Menu.PilotChoosesRadio ? "" : $" on {Menu.RadioLabel ?? ReplyLine.Name(Menu.Radio)}")}   {Menu.Title}";
 
     [ObservableProperty]
     public partial OverlaySettings Settings { get; set; }
@@ -103,6 +115,9 @@ public sealed partial class OverlayViewModel : ObservableObject
         _noticeEnds = _now() + NoticeTime;
     }
 
+    public void SteppedOn(Transmission on, Speaker? by) =>
+        Notify($"⚠ {by?.Name ?? "Someone"} talked over you on {on.Label ?? ReplyLine.Name(on.Radio)}. Others may have missed your call.");
+
     public void Show(Caption caption)
     {
         if (Lines.FirstOrDefault(l => l.Caption.Id == caption.Id) is { } line)
@@ -127,7 +142,11 @@ public sealed partial class OverlayViewModel : ObservableObject
 
     public void Show(ReplyUpdate update)
     {
-        if (Replies.FirstOrDefault(r => r.Update.Id == update.Id) is { } line) (line.Update, line.Changed) = (update, _now());
+        if (update.State == ReplyState.Replaced)
+        {
+            if (Replies.FirstOrDefault(r => r.Update.Id == update.Id) is { } old) Replies.Remove(old);
+        }
+        else if (Replies.FirstOrDefault(r => r.Update.Id == update.Id) is { } line) (line.Update, line.Changed) = (update, _now());
         else Replies.Add(new ReplyLine(update, _now()));
     }
 
@@ -142,7 +161,7 @@ public sealed partial class OverlayViewModel : ObservableObject
     public void Tidy()
     {
         if (_now() >= _noticeEnds) Notice = null;
-        foreach (var reply in Replies.Where(r => r.Update.State is ReplyState.Sent or ReplyState.Failed or ReplyState.Cancelled && _now() - r.Changed >= NoticeTime).ToList())
+        foreach (var reply in Replies.Where(r => r.Update.State is ReplyState.Sent or ReplyState.Partial or ReplyState.Failed or ReplyState.Cancelled && _now() - r.Changed >= NoticeTime).ToList())
             Replies.Remove(reply);
         for (var i = Lines.Count - 1; i >= 0; i--)
         {

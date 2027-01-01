@@ -25,13 +25,19 @@ public sealed record ReplySettings
     /// <summary>SimpleRadio's transmit key, as a DirectInput key code. Null until the pilot says which it is.</summary>
     public int? SrsKey { get; init; }
 
+    /// <summary>NordoBMS transmits as soon as a phrase is chosen. Otherwise it waits for the pilot to, and talks while they do.</summary>
+    public bool PressesKey { get; init; }
+
     public ReplySettings Checked() => this with
     {
         Phrases = (Phrases ?? PhraseSet.Starter).Checked(),
-        Binds = (Binds ?? []).Where(b => b?.Button?.Id is { Length: > 0 } && (b.Action is not null || b.Phrase is not null)).DistinctBy(b => b.Button.Id).ToList(),
+        Binds = Checked(Binds),
         Speed = Math.Clamp(Speed, -10, 10),
         SrsKey = SrsKey is > 0 and <= 0xFF ? SrsKey : null,
     };
+
+    internal static IReadOnlyList<Bind> Checked(IReadOnlyList<Bind>? binds) =>
+        (binds ?? []).Where(b => b?.Button?.Id is { Length: > 0 } && (b.Action is not null || b.Phrase is not null)).DistinctBy(b => b.Button.Id).ToList();
 
     /// <summary>Gives the button this job. It stops doing anything else, and the job's old button stops doing it.</summary>
     public ReplySettings With(Bind bind) => this with { Binds = [.. Without(bind).Binds.Where(b => b.Button.Id != bind.Button.Id), bind] };

@@ -20,16 +20,30 @@ public sealed partial class CableSetupViewModel : ObservableObject
     private readonly AppController _app;
     private bool _loading;
 
-    public CableSetupViewModel(AppController app)
+    private readonly Func<Game, bool> _shows;
+
+    /// <param name="shows">Which games to set up.</param>
+    public CableSetupViewModel(AppController app, Func<Game, bool> shows)
     {
         _app = app;
+        _shows = shows;
         Refresh();
     }
 
-    public bool IsIvc => _app.Settings.VoiceClient == VoiceClient.Ivc;
-    public bool IsOpenFreq => _app.Settings.VoiceClient == VoiceClient.OpenFreq;
-    public bool IsSrs => _app.Settings.VoiceClient == VoiceClient.Srs;
-    public bool IsBms => _app.Settings.UsesBms;
+    public bool IsIvc => IsBms && _app.Settings.For(Game.Bms).VoiceClient == VoiceClient.Ivc;
+    public bool IsOpenFreq => IsBms && !IsIvc;
+    public bool IsSrs => _shows(Game.Dcs);
+    public bool IsBms => _shows(Game.Bms);
+    /// <summary>A pilot who transmits for themselves has no keys to set up.</summary>
+    public bool PressesKey => _app.Settings.Replies.PressesKey;
+    public bool ShowsBmsKeys => IsBms && PressesKey;
+    public bool ShowsSrsKey => IsSrs && PressesKey;
+
+    public string Explanation => PressesKey
+        ? "NordoBMS talks by holding the transmit key and playing the reply into a virtual audio cable, which your voice client uses as its microphone."
+        : "While you hold your transmit key, NordoBMS plays the reply into a virtual audio cable, which your voice client uses as its microphone.";
+
+    public string SrsHeading => $"{(IsBms ? 4 : 3)}. SimpleRadio's transmit key";
 
     /// <summary>Raised when what replies need may have changed.</summary>
     public event Action? Changed;
@@ -97,7 +111,7 @@ public sealed partial class CableSetupViewModel : ObservableObject
             { Microphone: null } => $"✗ Found {cable.Value.Playback}, but its microphone end is missing or turned off.",
             _ => $"✓ Found {cable.Value.Playback}.",
         };
-        OpenFreqAdvice = Microphone is null ? "" : $"The modified OpenFreq needs none of this. For ordinary OpenFreq, open its settings and choose \"{Microphone}\" as the microphone.";
+        OpenFreqAdvice = Microphone is null ? "" : $"For ordinary OpenFreq, open its settings and choose \"{Microphone}\" as the microphone.";
         IvcMessage = IvcFile is { } file && Microphone is { } microphone && MicrophoneIn(file) == microphone
             ? "✓ IVC is set to use the cable."
             : "";
@@ -107,6 +121,10 @@ public sealed partial class CableSetupViewModel : ObservableObject
         OnPropertyChanged(nameof(IsOpenFreq));
         OnPropertyChanged(nameof(IsSrs));
         OnPropertyChanged(nameof(IsBms));
+        OnPropertyChanged(nameof(SrsHeading));
+        OnPropertyChanged(nameof(Explanation));
+        OnPropertyChanged(nameof(ShowsBmsKeys));
+        OnPropertyChanged(nameof(ShowsSrsKey));
         SrsAdvice = $"In SimpleRadio, choose {(Microphone is null ? "the cable" : $"\"{Microphone}\"")} as the microphone. It won't hear your own microphone until you change it back.";
         if (!IsSettingKey) ShowSrsKey();
         Changed?.Invoke();
@@ -135,6 +153,10 @@ public sealed partial class CableSetupViewModel : ObservableObject
         else SaveSrsKey(key);
     }
 
+    // SimpleRadio saves a key's place in its list, then shows the name of the key with that number. F13 is 87th, and F11 is number 87.
+    private const string SpareKeyPressed =
+        "✓ NordoBMS pressed F13. SimpleRadio should now show F11 beside Push To Talk - PTT. That's F13: SimpleRadio shows the wrong name for it. If it shows anything else, try again.";
+
     /// <summary>SimpleRadio takes the next key it sees, so NordoBMS can press one that isn't on the keyboard.</summary>
     [RelayCommand(CanExecute = nameof(CanSetKey))]
     private async Task SetSpareKey()
@@ -155,7 +177,7 @@ public sealed partial class CableSetupViewModel : ObservableObject
             }
             await service.PressSpareKeyAsync();
             SaveSrsKey(CableService.SpareKey);
-            SrsKeyStatus = "✓ NordoBMS pressed F13. Check that SimpleRadio now shows a key beside Push To Talk - PTT. If not, try again.";
+            SrsKeyStatus = SpareKeyPressed;
         }
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or IOException) { SrsKeyStatus = $"✗ F13 couldn't be pressed. {e.Message}"; }
         finally { IsSettingKey = false; }
@@ -164,7 +186,7 @@ public sealed partial class CableSetupViewModel : ObservableObject
     /// <summary>Long enough to find the button in SimpleRadio. Tests don't wait.</summary>
     internal int SecondsToSwitch { get; init; } = 10;
 
-    private bool IsReplyButton(CableService service, KeyPress key) => _app.Settings.Replies.Binds.Any(b => service.KeyFor(b.Button) == key);
+    private bool IsReplyButton(CableService service, KeyPress key) => _app.Settings.For(Game.Dcs).Replies.Binds.Any(b => service.KeyFor(b.Button) == key);
 
     private void SaveSrsKey(KeyPress key)
     {

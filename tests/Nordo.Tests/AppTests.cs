@@ -70,7 +70,9 @@ public sealed class AppTests : IDisposable
 
         wizard.NextCommand.Execute(null);
         Assert.Equal(WizardStep.VoiceClient, wizard.Step);
+        Assert.True(wizard.UseOpenFreq); // Suggested, because it can do the most.
         Picture(window, "2-voice-client");
+        wizard.UseIvc = true;
 
         wizard.NextCommand.Execute(null);
         wizard.UseFolder(_folder);
@@ -145,7 +147,7 @@ public sealed class AppTests : IDisposable
         var wizard = new WizardViewModel(app, () => finished = true, () => [], () => []) { ModelReady = true };
         main.Wizard = wizard;
         wizard.NextCommand.Execute(null);
-        wizard.UseSrs = true;
+        (wizard.PlaysBms, wizard.PlaysDcs) = (false, true);
         Picture(window, "21-simpleradio");
         while (!finished) wizard.NextCommand.Execute(null);
         Assert.Equal(VoiceClient.Srs, app.Settings.VoiceClient);
@@ -184,7 +186,7 @@ public sealed class AppTests : IDisposable
         var wizard = new WizardViewModel(app, () => finished = true, () => [], () => devices) { ModelReady = true };
         main.Wizard = wizard;
         wizard.NextCommand.Execute(null);
-        wizard.UseDevice = true;
+        (wizard.PlaysBms, wizard.PlaysOther, wizard.UseDevice) = (false, true, true);
         Assert.False(wizard.NextCommand.CanExecute(null));
         devices = [.. devices, "CABLE Input (VB-Audio Virtual Cable)"];
         wizard.FindDevicesCommand.Execute(null);
@@ -225,8 +227,10 @@ public sealed class AppTests : IDisposable
         var wizard = new WizardViewModel(app, () => finished = true, () => running) { ModelReady = true };
         main.Wizard = wizard;
         wizard.NextCommand.Execute(null);
-        wizard.UseOther = true;
-        Assert.False(wizard.UseIvc);
+        wizard.PlaysBms = false;
+        Assert.False(wizard.NextCommand.CanExecute(null)); // Nothing is ticked.
+        wizard.PlaysOther = true;
+        Assert.True(wizard.UseOther);
         // Nothing to listen to yet.
         Assert.False(wizard.NextCommand.CanExecute(null));
         wizard.OtherProcess = " .exe ";
@@ -266,7 +270,7 @@ public sealed class AppTests : IDisposable
         running = [];
         var again = new WizardViewModel(app, () => { }, () => running);
         again.NextCommand.Execute(null);
-        Assert.True(again.UseOther);
+        Assert.True(again.PlaysOther && again.UseOther && !again.PlaysBms);
         Assert.Equal("Discord", again.OtherProcess);
         Assert.True(again.NextCommand.CanExecute(null));
     }, TestContext.Current.CancellationToken);
@@ -327,6 +331,10 @@ public sealed class AppTests : IDisposable
             app.Overlay.Show(caption with { State = CaptionState.Final });
         }
         Picture(overlay, "13-overlay-speakers");
+        foreach (var caption in captions[..2]) app.Overlay.Show(caption with { State = CaptionState.Final, SteppedOn = true });
+        app.Overlay.SteppedOn(new Transmission(RadioName.Uhf), new Speaker("b", "Cowboy 1"));
+        Assert.Equal("⚠ Cowboy 1 talked over you on UHF. Others may have missed your call.", app.Overlay.Notice);
+        Picture(overlay, "13b-overlay-stepped-on");
         Assert.Equal([0, 1, 0], app.Overlay.Lines.Select(l => l.SpeakerColour));
         overlay.Close();
     }, TestContext.Current.CancellationToken);
@@ -469,6 +477,7 @@ public sealed class AppTests : IDisposable
         {
             Names = { [AudioDirection.Playback] = ["CABLE Input (VB-Audio Virtual Cable)"], [AudioDirection.Recording] = ["CABLE Output (VB-Audio Virtual Cable)"] },
         }, bms.Memory, bms, () => true), bms.Memory);
+        app.Update(s => s with { VoiceClient = VoiceClient.Ivc, Replies = s.Replies with { PressesKey = true } });
         var replies = new RepliesViewModel(app);
         Assert.Equal("Spoken replies are off.", replies.Status);
         replies.Enabled = true;
@@ -507,13 +516,17 @@ public sealed class AppTests : IDisposable
         Assert.Equal(System.Net.HttpStatusCode.NotFound, (await http.GetAsync("/settings.json", ct)).StatusCode);
 
         app.Overlay.ShowSamples();
-        app.Overlay.Show(new Caption(9, RadioName.Vhf, CaptionState.Final, [new CaptionWord("Copy")], new Speaker("p", "<b>Cowboy 1</b>")));
+        app.Overlay.Show(new Caption(9, RadioName.Vhf, CaptionState.Final, [new CaptionWord("Copy")], new Speaker("p", "<b>Cowboy 1</b>")) { SteppedOn = true });
+        app.Overlay.Show(new ReplyUpdate(1, RadioName.Uhf, "Viper 2, copy", ReplyState.Sending) { Held = true, Said = 8 });
         app.Overlay.Notify("✓ Briefing read");
         app.Overlay.Menu = new MenuView(RadioName.Uhf, "Answers", "Copy", "Wilco", null, null);
         var now = await http.GetStringAsync("/now", ct);
         if (Environment.GetEnvironmentVariable("NORDO_SCREENSHOTS") is { } folder) await File.WriteAllTextAsync(Path.Combine(folder, "now.json"), now, ct);
         using var json = System.Text.Json.JsonDocument.Parse(now);
         Assert.Equal(5, json.RootElement.GetProperty("lines").GetArrayLength());
+        Assert.True(json.RootElement.GetProperty("lines")[4].GetProperty("steppedOn").GetBoolean());
+        var reply = json.RootElement.GetProperty("replies")[0];
+        Assert.Equal(("▶ Keep holding UHF: ", "Viper 2,", " copy"), (reply.GetProperty("lead").GetString(), reply.GetProperty("said").GetString(), reply.GetProperty("unsaid").GetString()));
         Assert.Equal("vhf", json.RootElement.GetProperty("lines")[4].GetProperty("radio").GetString());
         Assert.Equal("ownCallsign", json.RootElement.GetProperty("lines")[0].GetProperty("words")[0].GetProperty("emphasis").GetString());
 
@@ -535,8 +548,169 @@ public sealed class AppTests : IDisposable
     private sealed class FakeVoice : ISpeechVoice
     {
         public const int Length = 4800;
-        public short[] Render(string text) => new short[Length];
+        public Speech Render(string text) => new(new short[Length], []);
     }
+
+    private static Dictionary<Game, GameSighting> Seen(GameSighting bms, GameSighting dcs) => new() { [Game.Bms] = bms, [Game.Dcs] = dcs };
+
+    private static Settings BothGames(Settings settings) =>
+        settings.Playing(new Dictionary<Game, VoiceClient> { [Game.Bms] = VoiceClient.Ivc, [Game.Dcs] = VoiceClient.Srs }) with { SetupComplete = true };
+
+    [Fact]
+    public Task Setup_asks_about_every_game() => Session.Dispatch(() =>
+    {
+        var app = Create();
+        app.UseReplies(new FakeVoice(), new FakeButtons(), Cable());
+        var main = new MainViewModel(app);
+        var window = new MainWindow(app) { DataContext = main, Height = 1300 };
+        window.Show();
+        var wizard = new WizardViewModel(app, () => { }, () => [], () => []) { ModelReady = true, WantsReplies = true };
+        main.Wizard = wizard;
+        Assert.True(app.IsSettingUp);
+        wizard.NextCommand.Execute(null);
+        wizard.PlaysDcs = wizard.UseIvc = true;
+        Picture(window, "26-two-games");
+        var steps = new List<WizardStep>();
+        while (wizard.Step != WizardStep.Replies)
+        {
+            wizard.NextCommand.Execute(null);
+            steps.Add(wizard.Step);
+        }
+        Assert.Contains(WizardStep.FindBms, steps);
+        Assert.True(wizard.Cable is { IsIvc: true, IsSrs: true });
+        Picture(window, "27-two-games-replies");
+        Assert.Equal([Game.Bms, Game.Dcs], app.Settings.Games);
+        window.Close();
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task Changes_to_the_game_being_played() => Session.Dispatch(async () =>
+    {
+        var app = Create();
+        app.Update(s => BothGames(s) with { OwnCallsign = "Viper 1", Overlay = s.Overlay with { X = 10, Y = 20 } });
+        app.Update(Game.Dcs, s => s with { OwnCallsign = "Cowboy 2", Overlay = s.Overlay with { X = 300, Y = 40 } });
+        var main = new MainViewModel(app);
+        var window = new MainWindow(app) { DataContext = main };
+        window.Show();
+        var overlay = new OverlayWindow(app);
+        overlay.Show();
+        Assert.Equal(new PixelPoint(10, 20), overlay.Position);
+        Picture(window, "28-two-games-home");
+
+        var dcs = Seen(default, new(Running: true, VoiceRunning: false, InFront: true));
+        await app.SeeAsync(dcs);
+        Assert.Equal(Game.Bms, app.Settings.Game); // It might only be starting.
+        main.Settings.Callsigns = "mako"; // Typed, but not saved.
+        await app.SeeAsync(dcs);
+        Assert.Equal((Game.Dcs, "Cowboy 2"), (app.Settings.Game, app.Settings.OwnCallsign));
+        Assert.Equal(new PixelPoint(300, 40), overlay.Position);
+        Assert.Equal(["mako"], app.Settings.For(Game.Bms).Callsigns);
+        Assert.Empty(app.Settings.Callsigns);
+        Assert.True(main.UsesSrs && !main.UsesBms);
+        Assert.Equal((Game.Dcs, Game.Dcs), (main.Settings.SelectedGame?.Game, main.Replies.SelectedGame?.Game));
+
+        // Chosen by hand, it stays.
+        await app.ChooseAsync(Game.Bms);
+        for (var i = 0; i < 3; i++) await app.SeeAsync(dcs);
+        Assert.Equal(Game.Bms, app.Settings.Game);
+        await app.ChooseAsync(null);
+        await app.SeeAsync(dcs);
+        Assert.Equal(Game.Dcs, app.Settings.Game);
+
+        // Nor does it change during setup, or while the overlay is being placed.
+        var bms = Seen(new(true, true, true), default);
+        app.IsSettingUp = true;
+        for (var i = 0; i < 3; i++) await app.SeeAsync(bms);
+        app.IsSettingUp = false;
+        app.Overlay.IsMoving = true;
+        for (var i = 0; i < 3; i++) await app.SeeAsync(bms);
+        Assert.Equal(Game.Dcs, app.Settings.Game);
+        app.Overlay.IsMoving = false;
+        window.Close();
+        overlay.Close();
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    /// <summary>With programs that have the real names, and replies, because captions would need the speech model.</summary>
+    [Fact]
+    public Task Starting_a_game_connects_to_its_voice_app() => Session.Dispatch(async () =>
+    {
+        var app = Create();
+        app.UseReplies(new FakeVoice(), new FakeButtons(), Cable());
+        app.Update(s => BothGames(s) with { OwnCallsign = "Viper 1" });
+        app.Update(s => s with { Replies = s.Replies with { Enabled = true } });
+        using var stop = new CancellationTokenSource();
+        var following = app.FollowGamesAsync(stop.Token);
+        await app.RestartAsync();
+        using (FakeIvc.Start(_folder, "SR-ClientRadio"))
+        {
+            await Until(() => app.Settings.Game == Game.Dcs && app.Replies!.Connected);
+            Assert.Equal("", app.Settings.OwnCallsign);
+            // SimpleRadio is still open when BMS starts.
+            using var bms = FakeIvc.Start(_folder, "Falcon BMS");
+            using var ivc = FakeIvc.Start(_folder);
+            await Until(() => app.Settings.Game == Game.Bms && app.Replies!.Connected);
+            Assert.Equal("Viper 1", app.Settings.OwnCallsign);
+        }
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => following);
+        await app.QuitAsync();
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task Says_over_the_game_when_its_voice_app_is_not_running() => Session.Dispatch(async () =>
+    {
+        var app = Create();
+        app.Update(s => s with { VoiceClient = VoiceClient.Srs, SetupComplete = true });
+        var alone = new Dictionary<Game, GameSighting> { [Game.Dcs] = new(Running: true, VoiceRunning: false, InFront: true) };
+        for (var i = 0; i < 20; i++) await app.SeeAsync(alone);
+        Assert.Null(app.Overlay.Notice); // Captions are off, so the pilot isn't expecting any.
+        app.Start();
+        for (var i = 0; i < 14; i++) await app.SeeAsync(alone);
+        Assert.Null(app.Overlay.Notice);
+        await app.SeeAsync(alone);
+        Assert.Equal("⚠ DCS World is running, but SimpleRadio isn't. Nothing is captioned until it starts.", app.Overlay.Notice);
+        await app.QuitAsync();
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task Each_game_has_its_own_tabs() => Session.Dispatch(() =>
+    {
+        var app = Create();
+        app.UseReplies(new FakeVoice(), new FakeButtons(), Cable());
+        app.Update(s => BothGames(s) with { OwnCallsign = "Viper 1" });
+        var main = new MainViewModel(app);
+        var window = new MainWindow(app) { DataContext = main, Height = 1300 };
+        window.Show();
+        var tabs = Assert.IsType<TabControl>(((Panel)window.Content!).Children[1]);
+
+        tabs.SelectedIndex = 1;
+        main.Settings.SelectedGame = main.Settings.Games[1];
+        Assert.Equal("", main.Settings.OwnCallsign);
+        main.Settings.OwnCallsign = "Cowboy 2";
+        Dispatcher.UIThread.RunJobs();
+        Picture(window, "29-two-games-settings");
+        main.Settings.SelectedGame = main.Settings.Games[0];
+        Assert.Equal("Viper 1", main.Settings.OwnCallsign);
+        Assert.Equal((Game.Bms, "Cowboy 2"), (app.Settings.Game, app.Settings.For(Game.Dcs).OwnCallsign));
+
+        tabs.SelectedIndex = 2;
+        main.Replies.Enabled = true;
+        Assert.DoesNotContain(main.Replies.Buttons, b => b.Label.Contains("VHF")); // The pilot's own key chooses the radio.
+        main.Replies.PressesKey = true;
+        Assert.Contains(main.Replies.Buttons, b => b.Label.Contains("VHF"));
+        main.Replies.SelectedGame = main.Replies.Games[1];
+        Assert.DoesNotContain(main.Replies.Buttons, b => b.Label.Contains("VHF"));
+        Assert.True(main.Replies.Cable is { IsSrs: true, IsBms: false });
+        main.Replies.Typed = "Hello";
+        main.Replies.SendUhfCommand.Execute(null);
+        Assert.Contains("set to Falcon BMS now", main.Replies.Message);
+        Dispatcher.UIThread.RunJobs();
+        Picture(window, "30-two-games-replies-tab");
+        window.Close();
+    }, TestContext.Current.CancellationToken);
 
     /// <summary>From choosing a key to a reply on the radio, with SimpleRadio's reports arriving on their real port.</summary>
     [Fact]
@@ -546,7 +720,7 @@ public sealed class AppTests : IDisposable
         var keys = new SrsKeys(srs);
         var buttons = new FakeButtons();
         var app = Create();
-        app.Update(s => s with { VoiceClient = VoiceClient.Srs, SetupComplete = true, OwnCallsign = "Viper 2" });
+        app.Update(s => s with { VoiceClient = VoiceClient.Srs, SetupComplete = true, OwnCallsign = "Viper 2", Replies = s.Replies with { PressesKey = true } });
         app.UseReplies(new FakeVoice(), buttons, new CableService(() => app.Settings.Replies, new FakeSounds(keys)
         {
             Names = { [AudioDirection.Playback] = ["CABLE Input (VB-Audio Virtual Cable)"], [AudioDirection.Recording] = ["CABLE Output (VB-Audio Virtual Cable)"] },
@@ -559,7 +733,7 @@ public sealed class AppTests : IDisposable
         Assert.DoesNotContain(replies.Buttons, b => b.Label.Contains("VHF"));
 
         // A joystick button can't be pressed for the pilot, and a reply button would answer itself.
-        var cable = new CableSetupViewModel(app) { SecondsToSwitch = 0 };
+        var cable = new CableSetupViewModel(app, game => game == Game.Dcs) { SecondsToSwitch = 0 };
         async Task<string> Choose(string id)
         {
             var choosing = cable.ChooseSrsKeyCommand.ExecuteAsync(null);
@@ -575,6 +749,7 @@ public sealed class AppTests : IDisposable
         await cable.SetSpareKeyCommand.ExecuteAsync(null);
         Assert.Equal(CableService.SpareKey.Code, app.Settings.Replies.SrsKey);
         Assert.Contains("pressed F13", cable.SrsKeyStatus);
+        Assert.Contains("show F11", cable.SrsKeyStatus);
         Assert.Equal(1, keys.Presses);
 
         using var reports = FakeSrs.Repeat(() => srs.Send());
@@ -591,6 +766,24 @@ public sealed class AppTests : IDisposable
         Assert.StartsWith("✓ Sent on R1 251.000: ", app.Overlay.Replies[0].Text);
         Assert.Equal((2, FakeVoice.Length), (keys.Presses, keys.Played));
 
+        // The pilot transmits instead, and NordoBMS presses nothing.
+        replies.WaitsForPilot = true;
+        main.Replies.Reload();
+        Assert.Equal("Open the menu", replies.Buttons[0].Label);
+        Assert.False(replies.Cable.ShowsSrsKey);
+        app.Replies.Press("key:30");
+        Assert.Equal("Reply   Choose a layer", app.Overlay.MenuTitle);
+        app.Replies.Press("pad:up");
+        app.Replies.Press("pad:up");
+        await Until(() => app.Overlay.Replies.Any(r => r.Update.State == ReplyState.Ready));
+        var held = app.Overlay.Replies.Single(r => r.Update.Held);
+        Assert.StartsWith("● Hold your transmit key to say: Viper 2", held.Text);
+        srs.Transmitting = true;
+        await Until(() => held.Update.State is ReplyState.Sent or ReplyState.Partial);
+        Assert.StartsWith("✓ Let go. Said on R1 251.000: Viper 2", held.Text);
+        srs.Transmitting = false;
+        Assert.Equal((2, 2 * FakeVoice.Length), (keys.Presses, keys.Played));
+
         var window = new MainWindow(app) { DataContext = main, Height = 1500 };
         window.Show();
         Assert.IsType<TabControl>(((Panel)window.Content!).Children[1]).SelectedIndex = 2;
@@ -599,6 +792,8 @@ public sealed class AppTests : IDisposable
         Picture(window, "24-simpleradio-replies");
         window.Close();
         app.Replies.Press("key:30");
+        foreach (var (state, said) in new[] { (ReplyState.Ready, 0), (ReplyState.Sending, 11), (ReplyState.Sent, 0), (ReplyState.Partial, 8) })
+            app.Overlay.Show(new ReplyUpdate(-said - (int)state, RadioName.Uhf, "Viper 2, tally two", state) { Held = true, Said = said });
         var overlay = new OverlayWindow(app);
         overlay.Show();
         Picture(overlay, "25-simpleradio-menu");

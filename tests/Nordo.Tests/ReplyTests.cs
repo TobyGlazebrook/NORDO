@@ -194,12 +194,27 @@ public class ReplyTests
     /// <summary>"Speaks" the text as character codes, so the sender can tell what was said.</summary>
     private sealed class Voice : ISpeechVoice
     {
-        public short[] Render(string text) => text.Select(c => (short)c).ToArray();
+        public Speech Render(string text) => new(text.Select(c => (short)c).ToArray(), []);
     }
 
     private sealed class BrokenVoice : ISpeechVoice
     {
-        public short[] Render(string text) => throw new InvalidOperationException("No voice is installed.");
+        public Speech Render(string text) => throw new InvalidOperationException("No voice is installed.");
+    }
+
+    [Fact]
+    public void A_phrase_this_game_cannot_say_leaves_a_gap()
+    {
+        var phrases = new PhraseSet([new("Flight", [new("Two"), new("fuel {fuel}"), new("R T B")]), new("Jet", [new("angels {angels}")])]);
+        var menu = new ReplyMenu(() => phrases, _ => null, canSay: p => !PhraseText.NeedsJet(p.Text));
+        MenuView? view = null;
+        menu.Changed += v => view = v;
+        menu.Press(ReplyAction.MenuUhf);
+        Assert.Equal(("Flight", null), (view!.Up, view.Right));
+        menu.Press(ReplyAction.Up);
+        Assert.Equal(("Two", null, "R T B"), (view.Up, view.Right, view.Down));
+        menu.Press(ReplyAction.Right);
+        Assert.NotNull(view); // Nothing happens.
     }
 
     private sealed class Sender : IReplySender
@@ -215,7 +230,7 @@ public class ReplyTests
         public bool IsBusy(RadioName radio) => Busy;
         public string? RadioLabel(RadioName radio) => Label;
 
-        public async Task<bool> SendAsync(RadioName radio, short[] audio, CancellationToken ct)
+        public async Task<bool> SendAsync(RadioName radio, short[] audio, CancellationToken ct, Action? onStart = null)
         {
             MostAtOnce = Math.Max(MostAtOnce, Interlocked.Increment(ref _now));
             try { await Task.Delay(Length, ct); }

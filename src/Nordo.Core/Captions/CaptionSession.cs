@@ -7,6 +7,7 @@ using System.Diagnostics;
 using Nordo.Core.Audio;
 using Nordo.Core.Bms;
 using Nordo.Core.Radio;
+using Nordo.Core.Replies;
 using Nordo.Core.Recording;
 using Nordo.Core.Setup;
 using Nordo.Core.Speech;
@@ -41,6 +42,8 @@ internal sealed class CaptionSession(Settings settings, ModelStore models, Log l
     public event Action<long>? CaptionRemoved;
     /// <summary>What can send replies now, or null if nothing can.</summary>
     public event Action<IReplySender?>? ReplySenderChanged;
+    /// <summary>Someone talked over the pilot. Says where, and who if that's known.</summary>
+    public event Action<Transmission, Speaker?>? PilotSteppedOn;
 
     private readonly BmsMemory _memory = memory ?? BmsMemory.Windows;
 
@@ -101,7 +104,10 @@ internal sealed class CaptionSession(Settings settings, ModelStore models, Log l
         // A device stops by itself when it goes away.
         if (processId is { } watched) _ = Task.Run(() => WatchAsync(watched, briefingTime, stop), CancellationToken.None);
 
-        Report(SessionState.Listening, $"Listening to {settings.ClientName}.", layoutProblem);
+        var listening = adapter is OpenFreqAdapter ? "Connected to OpenFreq's NordoBMS link. Captions show who is talking."
+            : settings.VoiceClient == VoiceClient.OpenFreq ? "Listening to OpenFreq without the NordoBMS link, so captions can't show who is talking."
+            : $"Listening to {settings.ClientName}.";
+        Report(SessionState.Listening, listening, layoutProblem);
         var last = layoutProblem;
         var recorded = new Dictionary<RadioName, CockpitRadio>();
         void Check(IReadOnlyList<CockpitRadio> radios)
@@ -116,12 +122,13 @@ internal sealed class CaptionSession(Settings settings, ModelStore models, Log l
             var problem = CockpitRadio.Problem(radios) ?? layoutProblem;
             if (problem == last) return;
             last = problem;
-            Report(SessionState.Listening, $"Listening to {settings.ClientName}.", problem);
+            Report(SessionState.Listening, listening, problem);
         }
         // The modified OpenFreq says which radios are on. For ordinary clients, ask BMS.
         if (adapter is OpenFreqAdapter openFreq)
         {
             openFreq.RadiosChanged += Check;
+            openFreq.PilotSteppedOn += (on, by) => PilotSteppedOn?.Invoke(on, by);
             if (recorder is not null) openFreq.VoiceHeard += recorder.AddAudio;
         }
         else if (settings.UsesBms) _ = Task.Run(() => WatchRadiosAsync(Check, stop), CancellationToken.None);
@@ -163,6 +170,7 @@ internal sealed class CaptionSession(Settings settings, ModelStore models, Log l
         Report(SessionState.RepliesOnly, "Spoken replies are ready.");
         log.Write("Connected for replies only.");
         ReplySenderChanged?.Invoke(adapter);
+        adapter.PilotSteppedOn += (on, by) => PilotSteppedOn?.Invoke(on, by);
         try { adapter.Run(_ => { }, stop.Token); }
         finally { ReplySenderChanged?.Invoke(null); }
     }

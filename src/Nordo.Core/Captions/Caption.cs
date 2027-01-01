@@ -23,5 +23,8 @@ public sealed record CaptionWord(string Text, Emphasis Emphasis = Emphasis.None)
 
 public sealed record Caption(long Id, RadioName Radio, CaptionState State, IReadOnlyList<CaptionWord> Words, Speaker? Speaker = null, string? RadioLabel = null)
 {
+    /// <summary>Someone else talked on the same channel for part of it. Only some voice clients can tell.</summary>
+    public bool SteppedOn { get; init; }
+
     public string Text => string.Join(' ', Words.Select(w => w.Text));
 }

@@ -3,9 +3,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System.IO.Compression;
+using System.Reflection;
 using Avalonia.Threading;
 using Nordo.App.Platform;
 using Nordo.App.ViewModels;
+using Nordo.Core.Audio;
 using Nordo.Core.Bms;
 using Nordo.Core.Captions;
 using Nordo.Core.Recording;
@@ -23,6 +25,10 @@ public sealed class AppController
     private CancellationTokenSource? _stop;
     private Task _running = Task.CompletedTask;
     private bool _quitting;
+    private readonly GameFollower _follower = new();
+    // So that a voice app that's only a little later than its game doesn't cause a warning.
+    private const int LooksBeforeWarning = 15;
+    private (Game Game, int Looks) _silent;
 
     public AppController(SettingsStore store, ModelStore models, Log log)
     {
@@ -57,7 +63,14 @@ public sealed class AppController
 
     public BriefingStatus Briefing { get; private set; } = new(BriefingState.NotUsed);
 
+    /// <summary>The game the pilot picked by hand, or null to follow the one being played. Not saved, so that it can't be forgotten.</summary>
+    public Game? Chosen { get; private set; }
+
+    /// <summary>True during setup, when a change of game would get in the way.</summary>
+    public bool IsSettingUp { get; set; }
+
     public event Action? StatusChanged;
+    public event Action? GameChanged;
     public event Action? BriefingChanged;
 
     /// <summary>Saves the change. Captions need <see cref="RestartAsync"/> to notice anything but the overlay.</summary>
@@ -70,6 +83,61 @@ public sealed class AppController
         Replies?.Apply();
     }
 
+    /// <summary>Changes one game's settings, whether or not it's the one being played.</summary>
+    public void Update(Game game, Func<Settings, Settings> change) => Update(s => s.With(game, change));
+
+    /// <summary>Changes to whichever game the pilot starts, until cancelled.</summary>
+    public async Task FollowGamesAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            var settings = Settings;
+            var seen = await Task.Run(() => GameFollower.Look(settings, GameFollower.RunningProcesses(), WindowsKeys.InFront, DeviceConnected), ct);
+            await SeeAsync(seen);
+            await Task.Delay(TimeSpan.FromSeconds(2), ct);
+        }
+    }
+
+    private static bool DeviceConnected(string name)
+    {
+        try { return OperatingSystem.IsWindows() && AudioDevice.Find(AudioDirection.Playback, name) is not null; }
+        catch (System.Runtime.InteropServices.COMException) { return false; } // Windows has no working sound.
+    }
+
+    internal async Task SeeAsync(IReadOnlyDictionary<Game, GameSighting> seen)
+    {
+        // The games may have been changed in setup while these were being looked for.
+        if (IsSettingUp || !Settings.SetupComplete || Overlay.IsMoving || !Settings.Games.ToHashSet().SetEquals(seen.Keys)) return;
+        if (Chosen is null && _follower.Next(Settings.Game, seen) is { } game) await PlayAsync(game);
+
+        var now = seen[Settings.Game];
+        var silent = now is { Running: true, VoiceRunning: false } && (IsRunning || Settings.RepliesInUse);
+        _silent = !silent ? default : _silent.Looks > 0 && _silent.Game == Settings.Game ? (Settings.Game, _silent.Looks + 1) : (Settings.Game, 1);
+        if (_silent.Looks == LooksBeforeWarning)
+            Overlay.Notify($"⚠ {Games.NameOf(Settings.Game)} is running, but {Settings.ClientName} isn't. Nothing is captioned until it starts.");
+    }
+
+    /// <param name="game">Null to follow the game being played.</param>
+    public async Task ChooseAsync(Game? game)
+    {
+        Chosen = game;
+        if (game is { } chosen) await PlayAsync(chosen);
+    }
+
+    private async Task PlayAsync(Game game)
+    {
+        if (game == Settings.Game) return;
+        Log.Write($"Changed to {game}.");
+        // Otherwise the last flight's callsign could be said in this one.
+        Briefing = new BriefingStatus(BriefingState.NotUsed);
+        Update(s => s.For(game));
+        Overlay.Clear();
+        GameChanged?.Invoke();
+        BriefingChanged?.Invoke();
+        await Recorder.StopAsync(); // These are different people, who haven't been asked.
+        await RestartAsync();
+    }
+
     /// <summary>Looks for a newly printed briefing until cancelled, whether or not captions are running.</summary>
     public async Task WatchBriefingAsync(CancellationToken ct)
     {
@@ -77,7 +145,7 @@ public sealed class AppController
         {
             var settings = Settings;
             var found = await Task.Run(() => BriefingStatus.Check(settings.BmsFolder, settings.BriefingInUse, BriefingStatus.FindBmsStart(), DateTime.Now), ct);
-            SetBriefing(found, announce: !first);
+            if (settings.Game == Settings.Game) SetBriefing(found, announce: !first);
             await Task.Delay(TimeSpan.FromSeconds(2), ct);
         }
     }
@@ -156,6 +224,7 @@ public sealed class AppController
         session.StatusChanged += status => Dispatcher.UIThread.Post(() => SetStatus(status));
         session.CaptionChanged += caption => Dispatcher.UIThread.Post(() => Overlay.Show(caption));
         session.CaptionRemoved += id => Dispatcher.UIThread.Post(() => Overlay.Remove(id));
+        session.PilotSteppedOn += (on, by) => Dispatcher.UIThread.Post(() => Overlay.SteppedOn(on, by));
         session.ReplySenderChanged += sender => Dispatcher.UIThread.Post(() => Replies?.SetSender(sender));
         _stop = new CancellationTokenSource();
         var ct = _stop.Token;
@@ -173,8 +242,7 @@ public sealed class AppController
         try
         {
             var copy = new SettingsStore(Path.Combine(folder, "settings.json"));
-            // Phrases can hold callsigns too, and a sound device's name can hold its owner's.
-            copy.Save(Settings with { OwnCallsign = "", Callsigns = [], ListenDevice = Settings.ListenDevice.Length > 0 ? "(left out)" : "", Replies = Settings.Replies with { Phrases = new PhraseSet([]), Binds = Settings.Replies.Binds.Where(b => b.Phrase is null).ToList() } });
+            copy.Save(Settings.ForDiagnostics());
             await File.WriteAllTextAsync(copy.Path, Clean(await File.ReadAllTextAsync(copy.Path)));
             if (File.Exists(Log.Path)) await File.WriteAllTextAsync(Path.Combine(folder, "nordo.log"), Clean(await File.ReadAllTextAsync(Log.Path)));
             await File.WriteAllTextAsync(Path.Combine(folder, "about.txt"),
@@ -190,10 +258,19 @@ public sealed class AppController
         }
     }
 
+    private string Ready()
+    {
+        var callsign = Settings.OwnCallsign.Length > 0 ? Settings.OwnCallsign : Briefing.Briefing?.Flight;
+        var parts = new[] { Settings.Game == Game.Other ? null : Games.NameOf(Settings.Game), Settings.ClientName, callsign };
+        return $"✓ Captions ready: {string.Join(", ", parts.Where(p => !string.IsNullOrEmpty(p)))}";
+    }
+
     private void SetStatus(SessionStatus status)
     {
         // Something changed while flying, so say it where the pilot is looking.
         if (Status.State == SessionState.Listening && status is { State: SessionState.Listening, Warning: { } warning }) Overlay.Notify($"✗ {warning}");
+        // So the pilot knows that they needn't look for NordoBMS's own window.
+        if (Status.State != SessionState.Listening && status.State == SessionState.Listening) Overlay.Notify(Ready());
         Status = status;
         StatusChanged?.Invoke();
     }
@@ -201,5 +278,6 @@ public sealed class AppController
 
 internal static class AppInfo
 {
-    public static string Version { get; } = typeof(AppInfo).Assembly.GetName().Version?.ToString(3) ?? "unknown";
+    /// <summary>Such as "0.1.1", or "0.1.1-test.45" for a test build. The commit that .NET adds after a plus sign is left out.</summary>
+    public static string Version { get; } = typeof(AppInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "unknown";
 }

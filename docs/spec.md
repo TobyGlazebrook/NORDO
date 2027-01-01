@@ -6,7 +6,7 @@
 
 NordoBMS is a Windows companion app that lets a deaf or hard-of-hearing pilot take part in Falcon BMS voice comms. It captions human radio calls on an overlay, and speaks the pilot’s replies on UHF or VHF from a button press. Each half works alone: a mute player who can hear needs only the replies, and a deaf player who speaks needs only the captions. The name comes from NORDO, aviation shorthand for an aircraft with no radio.
 
-It supports both voice clients in use: stock IVC, and OpenFreq, the open-source replacement. BMS already subtitles AI and ATC calls, so this app covers human voice only.
+It supports both voice clients in use: OpenFreq, the open-source replacement, and stock IVC. OpenFreq with the companion link is the recommended one, because it gives speaker names, separate sound for each speaker, and replies without a cable or key. BMS already subtitles AI and ATC calls, so this app covers human voice only.
 
 **Goals**
 
@@ -89,6 +89,8 @@ Voice matching needs a second or two of speech. Short calls such as “copy” a
 | T12 | Fill in live values at the moment of the press, such as `{callsign}, bingo, {fuel}`. Show the finished sentence on the overlay. If a value can't be read, don't send the phrase, and say why. |
 | T13 | For values the app can't read, such as a bandit's position, let the pilot pick the numbers from the menu. |
 | T14 | Replies work with captions turned off, without the speech model download. |
+| T15 | By default, keep the chosen phrase until the pilot holds their own transmit key, and say it while they hold on. Letting go stops it. |
+| T16 | Mark each word on the overlay as it is said. |
 
 Live values can't be fully rendered in advance, so T12 joins ready-made clips of numbers to the rendered phrase to stay within T3's time.
 
@@ -96,7 +98,11 @@ BMS publishes live cockpit data through shared memory, including position, headi
 
 **Built so far**
 
-- There are two ways to send. The modified OpenFreq takes replies directly. For IVC and ordinary OpenFreq, NordoBMS holds BMS's own transmit key and plays the reply into a virtual audio cable that the voice client uses as its microphone.
+- By default the pilot transmits and NordoBMS only talks (`HeldReplies`). They choose a phrase, then hold their own key or HOTAS button for whichever radio they want. Speech starts 0.2 seconds after BMS, SimpleRadio or the OpenFreq link says they're transmitting, and stops if they let go. A press that ends before the first word keeps the phrase ready. Live values are refreshed every half second until then. An unused phrase is dropped after 30 seconds.
+- NordoBMS presses nothing that way, so it can't leave a radio transmitting, needs no transmit key set up and doesn't care which window is in front.
+- The overlay marks each word when the voice starts it, using the timings that the Windows voice gives. If the pilot lets go early, it shows only the words that had finished. Others may have heard slightly more or less, because of the voice client's own delay.
+- The pilot can instead have NordoBMS transmit as soon as a phrase is chosen. The next three points are about that way, which is also used when the OpenFreq link is too old to say when the pilot transmits.
+- That has two ways to send. The modified OpenFreq takes replies directly. For IVC and ordinary OpenFreq, NordoBMS holds BMS's own transmit key and plays the reply into a virtual audio cable that the voice client uses as its microphone.
 - The transmit keys come from the key file that BMS says it's using. A key that needs another pressed first isn't supported. BMS must be the window in front, or the reply is refused, because the key would go to another program.
 - A reply starts only once BMS's shared memory shows the right radio transmitting, and stops if that ends early. If BMS never answers, the message suggests running NordoBMS as administrator too.
 - T1 to T6, T8, T10, T11, T13 and T14 are built, and T7 is a box on the Replies tab rather than on the overlay. For T9, setup explains how to have Windows feed a microphone into the cable.
@@ -147,6 +153,21 @@ flowchart TD
   R --> I
 ```
 
+### More than one game
+
+Some pilots fly both BMS and DCS, so setup asks for every game they play. NordoBMS follows whichever is running:
+
+- A running game counts for more than a running voice app, because SimpleRadio is often left open after a flight.
+- If two games are equally likely, the one in front wins. Otherwise NordoBMS stays where it is.
+- It must see the same answer twice, about two seconds apart, before it changes. It never changes during setup or while the overlay is being moved.
+- The pilot can pick a game by hand. That lasts until NordoBMS restarts, so it can't be forgotten.
+
+The overlay says when captions are ready and for which game. It also says when a game has been running for about 30 seconds without its voice app, because a deaf pilot can't hear that calls are being missed.
+
+Each game has its own voice app, callsigns, reply buttons and overlay position. Text size, highlighted words, phrases and the reply voice are shared. Phrases that DCS can't send, because they need values from the jet, leave a gap in the menu so that every other phrase keeps its direction.
+
+### Other voice apps
+
 The generic adapter also captions any other voice app the user picks, such as Discord, for other games. That gives captions only: there are no radio labels, speakers, briefing or spoken replies, and setup skips those steps. Apps that run as several processes with one name are captured from the one that started first, which includes the rest. Voice chat built into a game can be chosen too, but the game's own sound comes with it. If the game can play voice chat to a device of its own, listening to that device (`VoiceClient.Device`) keeps the rest of the game out. It works like any other voice app otherwise, and waits if the device is unplugged. Device names stay out of the log and diagnostics, because they can hold their owner's name.
 
 SimpleRadio (SRS), for DCS World, has an adapter of its own (`SrsAdapter`). The words come from the client's sound, as with the generic adapter. The radio, frequency and speaker come from the JSON that SRS sends to UDP port 7082 on the same PC about five times a second, for cockpit panels. Versions up to 2.5.0 and from 2.5.100 use different shapes, and both are read. SRS plays everyone together, so overlapping calls are garbled, and a call that two people shared much of is left without a name or radio.
@@ -155,7 +176,7 @@ Joining the SRS server as a second client was considered instead. It would give 
 
 Spoken replies to SRS use its push-to-talk key and a virtual audio cable, as with IVC. They share the code that holds and releases the key (`PushToTalkSender`), and `SrsTransmitter` is the part for SRS. The same JSON says which radio is selected and whether it's transmitting, which confirms that the key worked. Three things differ from BMS:
 
-- SRS saves keys in settings profiles and doesn't say which is in use, so the pilot tells NordoBMS the key. NordoBMS can also press F13 while SRS waits for a new key.
+- SRS saves keys in settings profiles and doesn't say which is in use, so the pilot tells NordoBMS the key. NordoBMS can also press F13 while SRS waits for a new key. SRS then shows "F11": it saves the key's place in a list (87) and names it as if that were the key's code. It listens for the right key.
 - SRS has one push-to-talk button, which talks on the selected radio. So there is one menu button, and the menu names the radio. Choosing a radio from NordoBMS would need SRS's radio keys and its "Radio Switch works as Push To Talk" setting.
 - DCS or SRS must be in front, so the key can't land in another program. SRS itself reads keys from behind other windows.
 
@@ -168,7 +189,7 @@ The generic adapter works with either client, so both are supported from the fir
 | Captions | Yes, from mixed audio | Yes, from separate streams |
 | Radio label | From left/right stereo position | From stream metadata |
 | Speaker name | Voice match only | From stream metadata |
-| Overlapping calls | Likely garbled | Captioned separately |
+| Overlapping calls | Likely garbled | Captioned separately, and marked “stepped on” |
 | Spoken replies | Needs a virtual audio cable | No cable |
 | Depends on | Nothing outside this project | A patched OpenFreq, until they accept the change |
 
@@ -201,6 +222,7 @@ record SpeakerGuess(string Id, string? Name, float Confidence);
 **OpenFreq** ([source code](https://github.com/UOAF/OpenFreq))
 
 - Each talker arrives as a separate stream, tagged with display name and frequency.
+- In GCI mode there are no cockpit radios, so captions show the frequency instead, such as "339.750". Panning makes no difference to the companion link, which takes the sound before that. With the link, replies go out on whatever the pilot is transmitting on, so they work in GCI mode too if NordoBMS isn't holding the key.
 - BMS allows one radio client at a time, so this app can’t connect as a second one. The adapter uses a small local link inside OpenFreq that streams audio out and accepts replies. It's written, as [a patch and a build script](../integrations/openfreq/README.md), and hasn't been offered to OpenFreq yet.
 - In a test with OpenFreq's real server and network code, two callers talking over each other on one radio were captioned separately with the right names, and the other pilot heard a reply. It hasn't been tested in BMS.
 - The server refuses a client whose first two version numbers differ from its own, so a patched client must be built for the version the group's server runs.
@@ -250,7 +272,7 @@ Captions need no driver, so a captions-only setup is one installer and a short w
 **Setup wizard**
 
 1. **Find BMS.** Detect the install, theatre and version, and ask only if detection fails.
-2. **Choose the voice client.** Detect IVC or OpenFreq, show what each supports, and let the user switch later.
+2. **Choose the voice client.** Suggest OpenFreq first and IVC second, show what each supports, and let the user switch later. Say plainly that ordinary OpenFreq lacks the link, and how to add it.
 3. **Prepare the client.** For IVC, back up `IVC Client.ini`, show the proposed changes, then apply them on approval.
 4. **Choose a speech model.** Run a short benchmark and recommend the best model the PC can run alongside BMS.
 5. **Set up the overlay.** Position and size it using sample captions.
@@ -317,6 +339,7 @@ Accuracy on real radio audio is the largest risk, which is why it is tested firs
 
 **Open questions**
 
+- [ ] Can NordoBMS say when a channel has been stepped on? Through OpenFreq's link, yes: both calls are captioned and marked “stepped on” once two people have transmitted on one channel for 0.3 seconds, and the pilot is told if someone talked over them. It depends on what reached this PC, so it can't say what anyone else heard. It hasn't been tried in a real flight. IVC plays a tone and neither call is heard, so it needs a recording of that tone. SimpleRadio names only one person on each radio at a time, so it can't be told from that.
 - [ ] Does IVC’s `radio-log.txt` name who is transmitting? If so, it replaces voice matching on IVC.
 - [x] Does `offset = 2` separate the radios fully, or only partly? Only partly: 5.3 dB between the ears in the first IVC test. Labels were right, but overlapping calls need the leak removed.
 - [ ] Does turning a cockpit radio down reduce the captured audio, and by how much?

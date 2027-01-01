@@ -31,6 +31,7 @@ public sealed class CaptionText : TextBlock
     private static readonly IBrush Guard = Brush.Parse("#F0E442");
     private static readonly IBrush Unknown = Brush.Parse("#C8D0D6");
     private static readonly IBrush Unfinished = Brush.Parse("#C8D0D6");
+    private static readonly IBrush SteppedOn = Brush.Parse("#FF9B8F");
     private static readonly IBrush UrgentBack = Brush.Parse("#FFFFFF");
     private static readonly IBrush UrgentFront = Brush.Parse("#8A1C00");
 
@@ -97,7 +98,8 @@ public sealed class CaptionText : TextBlock
                 if (caption.State == CaptionState.Partial) inlines.Add(new Run("…") { Foreground = colour });
                 break;
         }
-        AutomationProperties.SetName(this, caption.Speaker is null ? $"{name}: {caption.Text}" : $"{name}, {caption.Speaker.Name}: {caption.Text}");
+        if (caption.SteppedOn) inlines.Add(new Run("  ⚠ stepped on") { Foreground = SteppedOn, FontWeight = FontWeight.Bold });
+        AutomationProperties.SetName(this, $"{name}{(caption.Speaker is null ? "" : $", {caption.Speaker.Name}")}{(caption.SteppedOn ? ", stepped on" : "")}: {caption.Text}");
     }
 
     private static Run Word(CaptionWord word, CaptionState state)

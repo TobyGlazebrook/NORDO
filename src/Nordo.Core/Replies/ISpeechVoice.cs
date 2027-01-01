@@ -8,20 +8,19 @@ namespace Nordo.Core.Replies;
 
 public interface ISpeechVoice
 {
-    /// <returns>48 kHz mono.</returns>
-    short[] Render(string text);
+    Speech Render(string text);
 }
 
 /// <summary>Keeps finished speech, so a phrase starts as soon as its button is pressed.</summary>
 public sealed class SpeechCache(ISpeechVoice voice)
 {
     private const int MostKept = 500;
-    private readonly ConcurrentDictionary<string, Lazy<short[]>> _ready = [];
+    private readonly ConcurrentDictionary<string, Lazy<Speech>> _ready = [];
 
-    public short[] Get(string spoken)
+    public Speech Get(string spoken)
     {
         if (_ready.Count >= MostKept) _ready.Clear();
-        var rendered = _ready.GetOrAdd(spoken, text => new Lazy<short[]>(() => voice.Render(text)));
+        var rendered = _ready.GetOrAdd(spoken, text => new Lazy<Speech>(() => voice.Render(text)));
         try { return rendered.Value; }
         catch
         {

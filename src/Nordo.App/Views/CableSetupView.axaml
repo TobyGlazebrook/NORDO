@@ -7,7 +7,9 @@
              x:Class="Nordo.App.Views.CableSetupView"
              x:DataType="vm:CableSetupViewModel">
   <StackPanel Spacing="10">
-    <TextBlock Text="NordoBMS talks by holding the transmit key and playing the reply into a virtual audio cable, which your voice client uses as its microphone." />
+    <TextBlock Text="{Binding Explanation}" />
+
+    <TextBlock IsVisible="{Binding IsOpenFreq}" FontWeight="SemiBold" Text="OpenFreq with the NordoBMS link needs none of this for BMS. These steps are for ordinary OpenFreq." />
 
     <TextBlock Classes="heading" Text="1. The cable" />
     <TextBlock Text="{Binding CableStatus}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
@@ -34,14 +36,14 @@
     <TextBlock Text="{Binding SrsAdvice}" IsVisible="{Binding IsSrs}" />
     <TextBlock Classes="note" Text="If you also talk, open your microphone's properties in Windows' sound control panel. Under Listen, turn on Listen to this device and choose the cable." />
 
-    <StackPanel Spacing="10" IsVisible="{Binding IsBms}">
+    <StackPanel Spacing="10" IsVisible="{Binding ShowsBmsKeys}">
       <TextBlock Classes="heading" Text="3. BMS's transmit keys" />
       <TextBlock Text="{Binding KeyStatus}" AutomationProperties.LiveSetting="Polite" />
       <TextBlock Classes="note" Text="These come from the key file that BMS is using. BMS must be the window in front when you reply." />
     </StackPanel>
-    <StackPanel Spacing="10" IsVisible="{Binding IsSrs}">
-      <TextBlock Classes="heading" Text="3. SimpleRadio's transmit key" />
-      <TextBlock Text="SimpleRadio needs a keyboard key for Push To Talk. F13 is a good choice, because it isn't on most keyboards. NordoBMS can press it while SimpleRadio is waiting for a key." />
+    <StackPanel Spacing="10" IsVisible="{Binding ShowsSrsKey}">
+      <TextBlock Classes="heading" Text="{Binding SrsHeading}" />
+      <TextBlock Text="SimpleRadio needs a keyboard key for Push To Talk. F13 is a good choice, because it isn't on most keyboards. NordoBMS can press it while SimpleRadio is waiting for a key. SimpleRadio will call it F11, which is a mistake in the name it shows, not in the key." />
       <WrapPanel ItemSpacing="10" LineSpacing="10">
         <Button Content="Set F13 for me" Command="{Binding SetSpareKeyCommand}" />
         <Button Content="I already have a key" Command="{Binding ChooseSrsKeyCommand}" />

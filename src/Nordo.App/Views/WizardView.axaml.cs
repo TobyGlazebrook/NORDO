@@ -6,12 +6,15 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Nordo.App.ViewModels;
+using Nordo.Core.Bms;
 
 namespace Nordo.App.Views;
 
 public sealed partial class WizardView : UserControl
 {
     public WizardView() => InitializeComponent();
+
+    private void OnLinkHelp(object? sender, RoutedEventArgs e) => _ = TopLevel.GetTopLevel(this)?.Launcher.LaunchUriAsync(new Uri(OpenFreqSettings.LinkPage));
 
     private async void OnChooseFolder(object? sender, RoutedEventArgs e)
     {

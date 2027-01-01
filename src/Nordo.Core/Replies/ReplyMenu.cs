@@ -14,10 +14,12 @@ public enum ReplyAction { MenuUhf, MenuVhf, Up, Right, Down, Left, Cancel }
 public sealed record ReplyRequest(string Text, bool Urgent, RadioName Radio, IReadOnlyDictionary<string, string> Picked);
 
 /// <summary>What each direction does now. Null when it does nothing.</summary>
-public sealed record MenuView(RadioName Radio, string Title, string? Up, string? Right, string? Down, string? Left, string? RadioLabel = null);
+/// <param name="PilotChoosesRadio">It goes out on whichever radio they transmit on.</param>
+public sealed record MenuView(RadioName Radio, string Title, string? Up, string? Right, string? Down, string? Left, string? RadioLabel = null, bool PilotChoosesRadio = false);
 
 /// <summary>A state machine for the layered menu: layers, then phrases, then any numbers. Use it from one thread.</summary>
-public sealed class ReplyMenu(Func<PhraseSet> phrases, Func<string, string?> value, Func<DateTime>? now = null)
+/// <param name="canSay">Phrases that can't be said leave a gap, so that every other phrase keeps its direction in every game.</param>
+public sealed class ReplyMenu(Func<PhraseSet> phrases, Func<string, string?> value, Func<DateTime>? now = null, Func<Phrase, bool>? canSay = null)
 {
     private static readonly TimeSpan CloseAfter = TimeSpan.FromSeconds(8);
     private readonly Func<DateTime> _now = now ?? (() => DateTime.UtcNow);
@@ -73,19 +75,22 @@ public sealed class ReplyMenu(Func<PhraseSet> phrases, Func<string, string?> val
     private State LayerList()
     {
         State? self = null;
-        return self = Page("Choose a layer", null, 0, phrases().Layers.Select(layer => (layer.Name, (Action)(() => Show(PhraseList(layer, self!))))).ToList());
+        return self = Page("Choose a layer", null, 0, phrases().Layers.Select(layer => (layer.Name, layer.Phrases.Any(CanSay) ? (Action?)(() => Show(PhraseList(layer, self!))) : null)).ToList());
     }
 
     private State PhraseList(Layer layer, State back) => Page(layer.Name, back, 0,
-        layer.Phrases.Select(phrase => (Preview(phrase.Text), (Action)(() => Pick(phrase, new Dictionary<string, string>())))).ToList());
+        layer.Phrases.Select(phrase => (Preview(phrase.Text), CanSay(phrase) ? (Action?)(() => Pick(phrase, new Dictionary<string, string>())) : null)).ToList());
+
+    private bool CanSay(Phrase phrase) => canSay?.Invoke(phrase) != false;
 
     /// <summary>Four at a time. When there are more, the last direction turns the page.</summary>
-    private State Page(string title, State? back, int from, IReadOnlyList<(string Label, Action Choose)> items)
+    private State Page(string title, State? back, int from, IReadOnlyList<(string Label, Action? Choose)> items)
     {
         ReplyAction[] order = [ReplyAction.Up, ReplyAction.Right, ReplyAction.Down, ReplyAction.Left];
         var state = new State(title, back);
         var paged = items.Count > order.Length;
-        foreach (var (item, direction) in items.Skip(from).Take(paged ? 3 : 4).Zip(order)) state.Add(direction, item.Label, item.Choose);
+        foreach (var (item, direction) in items.Skip(from).Take(paged ? 3 : 4).Zip(order))
+            if (item.Choose is { } choose) state.Add(direction, item.Label, choose);
         if (paged) state.Add(ReplyAction.Left, "More…", () => Show(Page(title, back, from + 3 < items.Count ? from + 3 : 0, items)));
         return state;
     }

@@ -28,6 +28,10 @@ public sealed record OverlaySettings
 }
 
 /// <summary>Everything the user can choose. One file, so it's easy to back up and share.</summary>
+/// <summary>
+/// Everything here is for the game being played now. What differs between games waits in <see cref="OtherGames"/>
+/// until <see cref="For"/> brings it back, so the rest of the app needn't know that there are others.
+/// </summary>
 public sealed record Settings
 {
     public const int CurrentVersion = 1;
@@ -35,7 +39,7 @@ public sealed record Settings
     public int Version { get; init; } = CurrentVersion;
     public bool SetupComplete { get; init; }
     public string? BmsFolder { get; init; }
-    public VoiceClient VoiceClient { get; init; } = VoiceClient.Ivc;
+    public VoiceClient VoiceClient { get; init; } = VoiceClient.OpenFreq;
     public string OpenFreqProcess { get; init; } = OpenFreqSettings.ProcessName;
     /// <summary>The program to listen to when the voice client is <see cref="VoiceClient.Other"/>.</summary>
     public string OtherProcess { get; init; } = "";
@@ -58,6 +62,66 @@ public sealed record Settings
     public int Threads { get; init; } = 2;
     public OverlaySettings Overlay { get; init; } = new();
     public ReplySettings Replies { get; init; } = new();
+    public IReadOnlyDictionary<Game, GameSettings> OtherGames { get; init; } = new Dictionary<Game, GameSettings>();
+
+    /// <summary>The game being played, or the last one that was.</summary>
+    [JsonIgnore]
+    public Game Game => Setup.Games.Of(VoiceClient);
+
+    /// <summary>Every game the pilot plays.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<Game> Games => Enum.GetValues<Game>().Where(g => g == Game || OtherGames.GetValueOrDefault(g) is { Plays: true }).ToList();
+
+    /// <summary>The same settings with another game being played.</summary>
+    public Settings For(Game game)
+    {
+        if (game == Game) return this;
+        // A game that's new starts with the same buttons and place on screen, but never another game's callsigns.
+        var next = OtherGames.GetValueOrDefault(game) ?? new GameSettings { VoiceClient = DefaultClient(game), Binds = Replies.Binds, OverlayX = Overlay.X, OverlayY = Overlay.Y };
+        var others = new Dictionary<Game, GameSettings>(OtherGames)
+        {
+            [Game] = new()
+            {
+                VoiceClient = VoiceClient, OwnCallsign = OwnCallsign, Callsigns = Callsigns, Binds = Replies.Binds,
+                OverlayX = Overlay.X, OverlayY = Overlay.Y,
+            },
+        };
+        others.Remove(game);
+        return this with
+        {
+            VoiceClient = next.VoiceClient,
+            OwnCallsign = next.OwnCallsign,
+            Callsigns = next.Callsigns,
+            Replies = Replies with { Binds = next.Binds },
+            Overlay = Overlay with { X = next.OverlayX, Y = next.OverlayY },
+            OtherGames = others,
+        };
+    }
+
+    /// <summary>Changes one game's settings without changing which is being played.</summary>
+    public Settings With(Game game, Func<Settings, Settings> change) => game == Game ? change(this) : change(For(game)).For(Game);
+
+    /// <param name="clients">The voice app for each game the pilot plays. There must be one.</param>
+    public Settings Playing(IReadOnlyDictionary<Game, VoiceClient> clients)
+    {
+        var settings = clients.ContainsKey(Game) ? this : For(clients.Keys.Min());
+        foreach (var (game, client) in clients) settings = settings.With(game, s => s with { VoiceClient = client });
+        return settings with { OtherGames = settings.OtherGames.ToDictionary(g => g.Key, g => g.Value with { Plays = clients.ContainsKey(g.Key) }) };
+    }
+
+    private static VoiceClient DefaultClient(Game game) => game switch { Game.Bms => VoiceClient.OpenFreq, Game.Dcs => VoiceClient.Srs, _ => VoiceClient.Other };
+
+    /// <summary>Without what could name anyone: callsigns, phrases and sound devices.</summary>
+    public Settings ForDiagnostics() => this with
+    {
+        OwnCallsign = "",
+        Callsigns = [],
+        ListenDevice = ListenDevice.Length > 0 ? "(left out)" : "",
+        Replies = Replies with { Phrases = new PhraseSet([]), Binds = WithoutPhrases(Replies.Binds) },
+        OtherGames = OtherGames.ToDictionary(g => g.Key, g => g.Value with { OwnCallsign = "", Callsigns = [], Binds = WithoutPhrases(g.Value.Binds) }),
+    };
+
+    private static IReadOnlyList<Bind> WithoutPhrases(IReadOnlyList<Bind> binds) => binds.Where(b => b.Phrase is null).ToList();
 
     public string ProcessName => VoiceClient switch
     {
@@ -91,16 +155,41 @@ public sealed record Settings
     public bool CanReply => UsesBms || VoiceClient == VoiceClient.Srs;
 
     /// <summary>Brings hand-edited values back into a usable range.</summary>
-    public Settings Checked() => this with
+    public Settings Checked()
+    {
+        var settings = CheckedNow();
+        return settings with { OtherGames = (OtherGames ?? new Dictionary<Game, GameSettings>()).Where(g => g.Key != settings.Game && g.Value is not null).ToDictionary(g => g.Key, g => settings.Checked(g.Key, g.Value)) };
+    }
+
+    private GameSettings Checked(Game game, GameSettings its)
+    {
+        var client = Setup.Games.Of(its.VoiceClient) == game ? its.VoiceClient : DefaultClient(game);
+        return its with
+        {
+            VoiceClient = client,
+            // With no name there's nothing to listen to.
+            Plays = its.Plays && client switch
+            {
+                VoiceClient.Other => !string.IsNullOrWhiteSpace(OtherProcess),
+                VoiceClient.Device => !string.IsNullOrWhiteSpace(ListenDevice),
+                _ => true,
+            },
+            OwnCallsign = its.OwnCallsign ?? "",
+            Callsigns = its.Callsigns ?? [],
+            Binds = ReplySettings.Checked(its.Binds),
+        };
+    }
+
+    private Settings CheckedNow() => this with
     {
         Version = CurrentVersion,
         // With no name there's nothing to listen to.
         VoiceClient = VoiceClient switch
         {
-            VoiceClient.Other when string.IsNullOrWhiteSpace(OtherProcess) => VoiceClient.Ivc,
+            VoiceClient.Other when string.IsNullOrWhiteSpace(OtherProcess) => DefaultClient(Game.Bms),
             // Before SimpleRadio had a choice of its own, it was picked as another app.
             VoiceClient.Other when OtherProcess.Equals(VoiceApp.Srs, StringComparison.OrdinalIgnoreCase) => VoiceClient.Srs,
-            VoiceClient.Device when string.IsNullOrWhiteSpace(ListenDevice) => VoiceClient.Ivc,
+            VoiceClient.Device when string.IsNullOrWhiteSpace(ListenDevice) => DefaultClient(Game.Bms),
             _ => VoiceClient,
         },
         OtherProcess = OtherProcess ?? "",

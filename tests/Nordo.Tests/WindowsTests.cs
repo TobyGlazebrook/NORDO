@@ -33,10 +33,11 @@ public class WindowsTests(ITestOutputHelper output)
     {
         var sound = new short[48000];
         for (var i = 20000; i < 30000; i++) sound[i] = (short)(i % 2 == 0 ? 5000 : -5000);
-        var trimmed = WindowsVoice.Trim(sound);
-        Assert.InRange(trimmed.Length, 10000, 15000);
-        Assert.Equal(23000, trimmed.Max());
-        Assert.Throws<InvalidOperationException>(() => WindowsVoice.Trim(new short[100]));
+        var trimmed = WindowsVoice.Trim(new Speech(sound, [new(TimeSpan.Zero, 1), new(TimeSpan.FromMilliseconds(20000 / 48.0), 2)]));
+        Assert.InRange(trimmed.Audio.Length, 10000, 15000);
+        Assert.Equal(23000, trimmed.Audio.Max());
+        Assert.Equal([0, 50], trimmed.Words.Select(w => Math.Round(w.Start.TotalMilliseconds)));
+        Assert.Throws<InvalidOperationException>(() => WindowsVoice.Trim(new Speech(new short[100], [])));
     }
 
     [Fact]
@@ -46,8 +47,8 @@ public class WindowsTests(ITestOutputHelper output)
         output.WriteLine($"Voices: {string.Join(", ", WindowsVoice.Installed())}");
         var clock = Stopwatch.StartNew();
         var normal = new WindowsVoice(() => new ReplySettings()).Render("Viper one two, copy");
-        output.WriteLine($"{normal.Length / 48000.0:F2} seconds of speech, made in {clock.ElapsedMilliseconds} ms");
-        Assert.InRange(normal.Length, 48000 / 2, 48000 * 5);
+        output.WriteLine($"{normal.Length.TotalSeconds:F2} seconds of speech, made in {clock.ElapsedMilliseconds} ms");
+        Assert.InRange(normal.Length.TotalSeconds, 0.5, 5);
         foreach (var fuel in new[] { "four point niner", "three point two", "two point seven" })
         {
             clock.Restart();
@@ -56,6 +57,64 @@ public class WindowsTests(ITestOutputHelper output)
         }
         var fast = new WindowsVoice(() => new ReplySettings { Speed = 8 }).Render("Viper one two, copy");
         Assert.True(fast.Length < normal.Length);
+    }
+
+    [Theory]
+    [InlineData(3.0, 16_000)]
+    [InlineData(2.1769, 22_050)]
+    [InlineData(1.0, 48_000)]
+    [InlineData(2.6, 0)]
+    public void Works_out_the_rate_of_the_voice(double stretch, int rate)
+    {
+        var lengths = new[] { 50, 80, 110, 64, 90 };
+        var shapes = lengths.Select((length, i) => (TimeSpan.FromMilliseconds(lengths.Take(i).Sum() * stretch), TimeSpan.FromMilliseconds(length))).ToList();
+        Assert.Equal(rate, WindowsVoice.OwnRate(shapes));
+        Assert.Equal(0, WindowsVoice.OwnRate(shapes[..1]));
+    }
+
+    [Fact]
+    public void Knows_when_each_word_is_said()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
+        if (!OperatingSystem.IsWindows()) return; // For the compiler.
+        const string text = "Viper one two, copy";
+        var timed = 0;
+        foreach (var voice in WindowsVoice.Installed())
+        foreach (var speed in new[] { 0, 5 })
+        {
+            var speech = new WindowsVoice(() => new ReplySettings { Voice = voice, Speed = speed }).Render(text);
+            // The longest quiet part is the pause after the comma.
+            var (gapEnd, longest, quiet) = (0, 0, 0);
+            for (var i = 0; i < speech.Audio.Length; i++)
+            {
+                if (Math.Abs((int)speech.Audio[i]) < 600) quiet++;
+                else
+                {
+                    if (quiet > longest) (gapEnd, longest) = (i, quiet);
+                    quiet = 0;
+                }
+            }
+            var copy = TimeSpan.FromSeconds(gapEnd / 48_000.0);
+            output.WriteLine($"{voice} at speed {speed}: {speech.Length.TotalMilliseconds:F0} ms long, \"copy\" heard at {copy.TotalMilliseconds:F0} ms. {string.Join(", ", speech.Words.Select(w => $"{text[..w.End]} at {w.Start.TotalMilliseconds:F0} ms"))}");
+            if (speech.Words.Count == 0) continue;
+            timed++;
+            Assert.True(speech.Words[^1].Start < speech.Length);
+            Assert.Equal(["Viper", "Viper one", "Viper one two", "Viper one two, copy"], speech.Words.Select(w => text[..w.End].TrimEnd(',', ' ')));
+            Assert.InRange((copy - speech.Words[^1].Start).TotalMilliseconds, -100, 200);
+        }
+        output.WriteLine($"Mouth shapes at speed 0: {MouthShapes(text)}"); // For when the rate can't be worked out.
+        Assert.Equal(WindowsVoice.Installed().Count * 2, timed);
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static string MouthShapes(string text)
+    {
+        using var synthesizer = new System.Speech.Synthesis.SpeechSynthesizer();
+        synthesizer.SetOutputToAudioStream(new MemoryStream(), new System.Speech.AudioFormat.SpeechAudioFormatInfo(48_000, System.Speech.AudioFormat.AudioBitsPerSample.Sixteen, System.Speech.AudioFormat.AudioChannel.Mono));
+        var shapes = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        synthesizer.VisemeReached += (_, shape) => shapes.Enqueue($"{shape.AudioPosition.TotalMilliseconds:F0}+{shape.Duration.TotalMilliseconds:F0}");
+        synthesizer.Speak(text);
+        return string.Join(" ", shapes);
     }
 
     [Fact]
@@ -257,7 +316,7 @@ public class WindowsTests(ITestOutputHelper output)
         var bms = new FakeBms("a.key");
         using var ivc = FakeIvc.Start(folder);
         SessionStatus? status = null;
-        var session = new CaptionSession(new Settings(), models, new Log(Path.Combine(folder, "nordo.log")), memory: bms.Memory);
+        var session = new CaptionSession(new Settings { VoiceClient = VoiceClient.Ivc }, models, new Log(Path.Combine(folder, "nordo.log")), memory: bms.Memory);
         session.StatusChanged += s => status = s;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Stop);
         var running = session.RunAsync(stop.Token);
