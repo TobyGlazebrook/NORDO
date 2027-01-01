@@ -10,7 +10,10 @@ namespace Nordo.Core.Audio;
 
 public enum AudioDirection { Playback, Recording }
 
-/// <summary>A sound device, known by the name Windows shows for it.</summary>
+/// <summary>
+/// A sound device, known by the name Windows shows for it. It's looked up each time it's used, because Windows
+/// doesn't let one thread use a device that another kind of thread found.
+/// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class AudioDevice : IAudioOutput
 {
@@ -20,35 +23,31 @@ public sealed class AudioDevice : IAudioOutput
     private const long HalfSecond = 5_000_000; // In units of 100 nanoseconds.
     private static readonly Guid EnumeratorClass = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
 
-    private readonly Wasapi.IMMDevice _device;
+    private readonly AudioDirection _direction;
 
-    private AudioDevice(Wasapi.IMMDevice device, string name) => (_device, Name) = (device, name);
+    private AudioDevice(AudioDirection direction, string name) => (_direction, Name) = (direction, name);
 
     public string Name { get; }
 
-    public static IReadOnlyList<AudioDevice> List(AudioDirection direction)
+    private static List<(Wasapi.IMMDevice Device, string Name)> List(AudioDirection direction)
     {
         var enumerator = (Wasapi.IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(EnumeratorClass)!)!;
         Wasapi.Check(enumerator.EnumAudioEndpoints((int)direction, Active, out var devices), "list the sound devices");
         Wasapi.Check(devices.GetCount(out var count), "count the sound devices");
-        var found = new List<AudioDevice>();
+        var found = new List<(Wasapi.IMMDevice, string)>();
         for (uint i = 0; i < count; i++)
-            if (devices.Item(i, out var device) >= 0 && FriendlyName(device) is { } name) found.Add(new AudioDevice(device, name));
+            if (devices.Item(i, out var device) >= 0 && FriendlyName(device) is { } name) found.Add((device, name));
         return found;
     }
 
     public static IReadOnlyList<string> Names(AudioDirection direction)
     {
-        var names = new List<string>();
-        foreach (var device in List(direction)) names.Add(device.Name);
-        return names;
+        return List(direction).Select(d => d.Name).ToList();
     }
 
     public static AudioDevice? Find(AudioDirection direction, string name)
     {
-        foreach (var device in List(direction))
-            if (device.Name == name) return device;
-        return null;
+        return Names(direction).Contains(name) ? new AudioDevice(direction, name) : null;
     }
 
     public Task PlayAsync(short[] audio, CancellationToken ct) => Task.Run(() =>
@@ -125,7 +124,8 @@ public sealed class AudioDevice : IAudioOutput
     private Wasapi.IAudioClient Open()
     {
         var iid = typeof(Wasapi.IAudioClient).GUID;
-        Wasapi.Check(_device.Activate(ref iid, AllContexts, IntPtr.Zero, out var service), $"open {Name}");
+        var device = List(_direction).FirstOrDefault(d => d.Name == Name).Device ?? throw new InvalidOperationException($"{Name} was disconnected.");
+        Wasapi.Check(device.Activate(ref iid, AllContexts, IntPtr.Zero, out var service), $"open {Name}");
         var client = (Wasapi.IAudioClient)service;
         var format = Wasapi.Pcm(SampleRate, channels: 1);
         Wasapi.Check(client.Initialize(0, Wasapi.ConvertFormat | Wasapi.ConvertQuality, HalfSecond, 0, ref format, IntPtr.Zero), $"use {Name}");

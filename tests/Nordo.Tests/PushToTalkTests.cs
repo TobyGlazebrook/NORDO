@@ -98,13 +98,62 @@ public sealed class PushToTalkTests : IDisposable
     public void The_guard_lets_go_if_NordoBMS_stops()
     {
         var released = new List<KeyPress>();
+        var refusals = 0;
+        bool Release(KeyPress key)
+        {
+            if (refusals-- > 0) return false;
+            released.Add(key);
+            return true;
+        }
         var hold = KeyGuard.HoldLine(new KeyPress(0xC7, KeyModifiers.Alt), TimeSpan.FromSeconds(5));
-        KeyGuard.Run(new StringReader(hold), released.Add);
+        KeyGuard.Run(new StringReader(hold), Release);
         Assert.Equal([new KeyPress(0xC7, KeyModifiers.Alt)], released);
 
         released.Clear();
-        KeyGuard.Run(new StringReader($"{hold}\n{KeyGuard.ReleaseLine}\n"), released.Add);
+        KeyGuard.Run(new StringReader($"{hold}\n{KeyGuard.ReleasedLine}\n"), Release);
         Assert.Empty(released);
+
+        // Windows can refuse, such as on the lock screen, so it must keep trying.
+        refusals = 3;
+        KeyGuard.Run(new StringReader($"{hold}\n{KeyGuard.StuckLine}\n{KeyGuard.ReleasedLine}\n"), Release);
+        Assert.Single(released);
+    }
+
+    [Fact]
+    public async Task Stops_when_another_window_comes_in_front()
+    {
+        var inFront = true;
+        _bms.WhilePlaying = () => inFront = false;
+        var sender = new PushToTalkSender(_bms.Memory, () => _bms, _bms, () => inFront, _ => false);
+        var refusal = await Assert.ThrowsAsync<ReplyRefusedException>(() => sender.SendAsync(RadioName.Uhf, new short[480_000], Stop));
+        Assert.Contains("came in front", refusal.Message);
+        Assert.Null(_bms.Held);
+    }
+
+    [Fact]
+    public async Task Says_when_BMS_keeps_transmitting()
+    {
+        _bms.MissesRelease = true;
+        Assert.Contains("still transmitting on UHF", await RefusalAsync());
+    }
+
+    [Fact]
+    public void Undoes_the_microphone_in_the_right_copy_of_BMS()
+    {
+        var (a, b) = (Path.Combine(_folder, "a.ini"), Path.Combine(_folder, "b.ini"));
+        File.WriteAllText(a, "capture = Headset A\n");
+        File.WriteAllText(b, "capture = Headset B\n");
+        var change = IvcSettings.SetMicrophone(a, "Cable");
+        change = IvcSettings.SetMicrophone(a, "Cable", change);
+        Assert.Equal("capture = Headset A", change.Original);
+        change = IvcSettings.SetMicrophone(b, "Cable", change);
+        Assert.Equal("capture = Headset A\n", File.ReadAllText(a));
+
+        // The pilot chose another by hand, so that's the one to go back to.
+        File.WriteAllText(b, "capture = New headset\n");
+        change = IvcSettings.SetMicrophone(b, "Cable", change);
+        IvcSettings.UndoMicrophone(change);
+        Assert.Equal("capture = New headset\n", File.ReadAllText(b));
     }
 
     [Fact]
@@ -113,7 +162,7 @@ public sealed class PushToTalkTests : IDisposable
         using var pipe = new System.IO.Pipes.AnonymousPipeServerStream();
         using var end = new System.IO.Pipes.AnonymousPipeClientStream(pipe.GetClientHandleAsString());
         var released = new TaskCompletionSource<KeyPress>();
-        var running = Task.Run(() => KeyGuard.Run(new StreamReader(end), key => released.TrySetResult(key)), Stop);
+        var running = Task.Run(() => KeyGuard.Run(new StreamReader(end), released.TrySetResult), Stop);
         var writer = new StreamWriter(pipe) { AutoFlush = true };
         await writer.WriteLineAsync(KeyGuard.HoldLine(new KeyPress(30), TimeSpan.Zero));
         Assert.Equal(new KeyPress(30), await released.Task.WaitAsync(TimeSpan.FromSeconds(5), Stop));
@@ -193,7 +242,7 @@ public sealed class PushToTalkTests : IDisposable
             Assert.Equal("CABLE Output (VB-Audio Virtual Cable)", IvcSettings.ReadMicrophone(path));
             // The other change NordoBMS makes must not get in the way.
             var offset = IvcSettings.Apply(path);
-            IvcSettings.UndoMicrophone(path, change);
+            IvcSettings.UndoMicrophone(change);
             IvcSettings.Undo(path, offset);
             Assert.Equal(before.TrimEnd(), File.ReadAllText(path).TrimEnd());
         }

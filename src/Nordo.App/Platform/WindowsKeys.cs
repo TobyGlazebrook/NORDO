@@ -15,19 +15,32 @@ internal static class WindowsKeys
     private const uint Extended = 0x1, Up = 0x2, ScanCode = 0x8;
     private static readonly (KeyModifiers Modifier, int Code)[] Modifiers = [(KeyModifiers.Shift, 0x2A), (KeyModifiers.Ctrl, 0x1D), (KeyModifiers.Alt, 0x38)];
 
-    public static void Set(KeyPress key, bool down)
+    /// <returns>Whether the key is now where it was asked to be.</returns>
+    public static bool Set(KeyPress key, bool down)
     {
-        if (!OperatingSystem.IsWindows()) return;
-        var codes = Modifiers.Where(m => key.Modifiers.HasFlag(m.Modifier)).Select(m => m.Code).Append(key.Code);
+        if (!OperatingSystem.IsWindows()) return false;
+        var codes = Modifiers.Where(m => key.Modifiers.HasFlag(m.Modifier)).Select(m => m.Code).Append(key.Code).ToList();
         // Modifiers go down first and come up last.
-        var inputs = (down ? codes : codes.Reverse()).Select(code => new Input
+        var inputs = (down ? codes : codes.AsEnumerable().Reverse()).Select(code => new Input
         {
             Type = Keyboard,
             Scan = (ushort)(code & 0x7F),
             Flags = ScanCode | ((code & 0x80) != 0 ? Extended : 0) | (down ? 0 : Up),
         }).ToArray();
-        if (SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>()) != inputs.Length && down)
-            throw new InvalidOperationException("Windows refused the key press.");
+        if (SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>()) != inputs.Length) return false;
+        // Windows doesn't say when it blocks a key meant for a program running as administrator, so look.
+        for (var looks = 0; !down && codes.Any(IsDown); looks++)
+        {
+            if (looks == 10) return false;
+            Thread.Sleep(5); // It takes Windows a moment to notice.
+        }
+        return true;
+    }
+
+    private static bool IsDown(int code)
+    {
+        var key = MapVirtualKey((uint)((code & 0x7F) | ((code & 0x80) != 0 ? 0xE000 : 0)), 3);
+        return key != 0 && GetAsyncKeyState((int)key) < 0;
     }
 
     /// <summary>The key as it's written on the pilot's own keyboard.</summary>
@@ -64,6 +77,12 @@ internal static class WindowsKeys
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint SendInput(uint count, Input[] inputs, int size);
+
+    [DllImport("user32.dll", EntryPoint = "MapVirtualKeyW")]
+    private static extern uint MapVirtualKey(uint code, uint type);
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetKeyNameTextW")]
     private static extern int GetKeyNameText(int position, [Out] char[] name, int size);

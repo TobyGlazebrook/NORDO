@@ -162,7 +162,16 @@ public class WindowsTests(ITestOutputHelper output)
         using var service = CableService.ForWindows(() => new ReplySettings());
         output.WriteLine($"Playback: {string.Join(", ", service.PlaybackDevices)}. Recording: {string.Join(", ", AudioDevice.Names(AudioDirection.Recording))}");
         Assert.SkipWhen(service.Find() is null, "Needs a virtual audio cable.");
-        var (works, message) = await service.TestAsync();
+        // From the same kind of thread as the app's windows, which Windows' sound devices are fussy about.
+        var result = new TaskCompletionSource<(bool Works, string Message)>();
+        var window = new Thread(() =>
+        {
+            try { result.SetResult(service.TestAsync().GetAwaiter().GetResult()); }
+            catch (Exception e) { result.SetException(e); }
+        });
+        window.SetApartmentState(ApartmentState.STA);
+        window.Start();
+        var (works, message) = await result.Task;
         Assert.True(works, message);
 
         // A second device plays at real speed, so a 2 second reply takes about that long.

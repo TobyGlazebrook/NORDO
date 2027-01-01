@@ -63,7 +63,7 @@ New-Item -ItemType Directory -Force (Split-Path $ini), (Join-Path $bms 'User'), 
 [IO.File]::WriteAllText($ini, "tone = 0`r`noffset = 2`r`ncapture = CABLE Output (VB-Audio Virtual Cable)`r`n")
 'x' | Set-Content (Join-Path $data 'models\part.bin')
 @{ version = 1; setupComplete = $true; bmsFolder = $bms; ivcOriginalOffset = '#offset = 0'
-   ivcMicrophone = @{ value = 'CABLE Output (VB-Audio Virtual Cable)'; original = 'capture = Headset' } } | ConvertTo-Json | Set-Content (Join-Path $data 'settings.json')
+   ivcMicrophone = @{ value = 'CABLE Output (VB-Audio Virtual Cable)'; original = 'capture = Headset'; file = $ini } } | ConvertTo-Json | Set-Content (Join-Path $data 'settings.json')
 
 Start-Process $Setup -ArgumentList '--silent' -Wait
 $exe = Join-Path $env:LOCALAPPDATA 'NordoBMS\current\NordoBMS.exe'

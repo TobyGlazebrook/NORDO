@@ -68,7 +68,9 @@ public sealed partial class CableSetupViewModel : ObservableObject
         _loading = true;
         Devices.Clear();
         foreach (var name in service.PlaybackDevices.Prepend(FindIt)) Devices.Add(name);
-        Device = chosen is not null && Devices.Contains(chosen) ? chosen : FindIt;
+        // Keep showing one that's gone, so the pilot can choose something else.
+        if (chosen is not null && !Devices.Contains(chosen)) Devices.Add(chosen);
+        Device = chosen ?? FindIt;
         _loading = false;
 
         var cable = service.Find();
@@ -81,13 +83,19 @@ public sealed partial class CableSetupViewModel : ObservableObject
             _ => $"✓ Found {cable.Value.Playback}.",
         };
         OpenFreqAdvice = Microphone is null ? "" : $"The modified OpenFreq needs none of this. For ordinary OpenFreq, open its settings and choose \"{Microphone}\" as the microphone.";
-        IvcMessage = IvcFile is { } file && Microphone is { } microphone && IvcSettings.ReadMicrophone(file) == microphone
+        IvcMessage = IvcFile is { } file && Microphone is { } microphone && MicrophoneIn(file) == microphone
             ? "✓ IVC is set to use the cable."
             : "";
         KeyStatus = service.TransmitKeys() is not { } keys ? "Start BMS, then press Check again to see which keys it uses."
             : $"{KeyLine("UHF", keys.Uhf)}\n{KeyLine("VHF", keys.Vhf)}";
         OnPropertyChanged(nameof(IsIvc));
         OnPropertyChanged(nameof(IsOpenFreq));
+    }
+
+    private static string? MicrophoneIn(string file)
+    {
+        try { return IvcSettings.ReadMicrophone(file); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     private string? IvcFile => _app.Settings.BmsFolder is { } folder && new BmsInstall(folder) is { HasIvc: true } bms ? bms.IvcSettingsFile : null;
@@ -107,9 +115,8 @@ public sealed partial class CableSetupViewModel : ObservableObject
         }
         try
         {
-            var change = IvcSettings.SetMicrophone(file, Microphone!);
-            // Keep the pilot's own line, not one that NordoBMS wrote earlier.
-            _app.Update(s => s with { IvcMicrophone = change with { Original = s.IvcMicrophone?.Original ?? change.Original } });
+            var change = IvcSettings.SetMicrophone(file, Microphone!, _app.Settings.IvcMicrophone);
+            _app.Update(s => s with { IvcMicrophone = change });
             IvcMessage = "✓ Done. Close IVC and start it again. Your own microphone won't be heard until you undo this.";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -121,10 +128,10 @@ public sealed partial class CableSetupViewModel : ObservableObject
     [RelayCommand]
     private void UndoIvc()
     {
-        if (IvcFile is not { } file || _app.Settings.IvcMicrophone is not { } change) return;
+        if (_app.Settings.IvcMicrophone is not { } change) return;
         try
         {
-            IvcSettings.UndoMicrophone(file, change);
+            IvcSettings.UndoMicrophone(change);
             _app.Update(s => s with { IvcMicrophone = null });
             IvcMessage = "✓ IVC is back to the microphone it used before. Close IVC and start it again.";
         }

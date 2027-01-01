@@ -46,15 +46,28 @@ internal static class Program
     /// <summary>Puts IVC's settings back and removes the large speech model. Windows allows this only a few seconds.</summary>
     private static void CleanUp()
     {
-        try
+        var settings = new Settings();
+        Try(() => settings = new SettingsStore(AppPaths.Settings).Load());
+        if (settings is { BmsFolder: { } folder, IvcOriginalOffset: { } original })
+            Try(() => IvcSettings.Undo(new BmsInstall(folder).IvcSettingsFile, original));
+        if (settings.IvcMicrophone is { } microphone) Try(() => IvcSettings.UndoMicrophone(microphone));
+        Try(() =>
         {
-            var settings = new SettingsStore(AppPaths.Settings).Load();
-            if (settings is { BmsFolder: { } folder, IvcOriginalOffset: { } original })
-                IvcSettings.Undo(new BmsInstall(folder).IvcSettingsFile, original);
-            if (settings is { BmsFolder: { } bms, IvcMicrophone: { } microphone })
-                IvcSettings.UndoMicrophone(new BmsInstall(bms).IvcSettingsFile, microphone);
             if (Directory.Exists(AppPaths.Models)) Directory.Delete(AppPaths.Models, recursive: true);
+        });
+    }
+
+    /// <summary>Another program may have the file open for a moment. One step failing mustn't stop the rest.</summary>
+    private static void Try(Action step)
+    {
+        for (var tries = 0; tries < 5; tries++)
+        {
+            try
+            {
+                step();
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Thread.Sleep(200); } // Nothing useful can be shown here.
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // Nothing useful can be shown here.
     }
 }

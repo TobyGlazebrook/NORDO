@@ -44,6 +44,7 @@ internal sealed class FakeBms : IKeys, IAudioOutput
     public BmsMemory Memory { get; }
     public bool Running { get; set; } = true;
     public bool IgnoresKeys { get; set; }
+    public bool MissesRelease { get; set; }
     public Action? WhilePlaying { get; set; }
     public KeyPress? Held { get; private set; }
     public List<KeyPress> Pressed { get; } = [];
@@ -62,6 +63,8 @@ internal sealed class FakeBms : IKeys, IAudioOutput
 
     public void Transmit(RadioName radio, bool on) => _radios[At(radio) + 8] = (byte)(on ? 1 : 0);
 
+    public void Prepare() { }
+
     public void Hold(KeyPress key, TimeSpan atMost)
     {
         Assert(Held is null);
@@ -73,6 +76,7 @@ internal sealed class FakeBms : IKeys, IAudioOutput
     public void Release(KeyPress key)
     {
         Held = null;
+        if (MissesRelease) return;
         Transmit(RadioName.Uhf, false);
         Transmit(RadioName.Vhf, false);
     }

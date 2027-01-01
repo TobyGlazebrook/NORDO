@@ -83,11 +83,15 @@ public sealed class CableService(Func<ReplySettings> settings, ISoundDevices sou
 
     private sealed class WindowsSounds : ISoundDevices
     {
-        public IReadOnlyList<string> Names(AudioDirection direction) =>
-            OperatingSystem.IsWindows() ? AudioDevice.Names(direction) : [];
+        public IReadOnlyList<string> Names(AudioDirection direction)
+        {
+            // Without working sound there's no cable, which the setup screen then says. Captions must still start.
+            try { return OperatingSystem.IsWindows() ? AudioDevice.Names(direction) : []; }
+            catch (Exception e) when (e is InvalidOperationException or COMException) { return []; }
+        }
 
         public IAudioOutput? Playback(string name) =>
-            OperatingSystem.IsWindows() ? AudioDevice.Find(AudioDirection.Playback, name) : null;
+            OperatingSystem.IsWindows() && Names(AudioDirection.Playback).Contains(name) ? AudioDevice.Find(AudioDirection.Playback, name) : null;
 
         public async Task<short[]> RecordAsync(string name, Func<Task> during)
         {

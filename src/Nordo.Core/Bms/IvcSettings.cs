@@ -8,9 +8,10 @@ using Nordo.Core.Radio;
 
 namespace Nordo.Core.Bms;
 
-/// <summary>A line that Nordo wrote.</summary>
+/// <summary>The microphone line that Nordo wrote.</summary>
 /// <param name="Original">The line it replaced. Empty if there wasn't one.</param>
-public sealed record IvcChange(string Value, string Original);
+/// <param name="File">The settings file it's in.</param>
+public sealed record IvcChange(string Value, string Original, string File);
 
 /// <summary>
 /// Reads and changes two lines of "IVC Client.ini": offset, which moves UHF and VHF to different ears, and capture,
@@ -41,11 +42,20 @@ public static class IvcSettings
         File.Exists(path) && Value(File.ReadAllText(path, Encoding.Latin1), Capture) is { Length: > 0 } name ? name : null;
 
     /// <summary>Chooses the sound device that IVC listens to, after making a backup beside the file.</summary>
-    public static IvcChange SetMicrophone(string path, string device) => new(device, Change(path, text => Set(text, Capture, device)));
-
-    public static void UndoMicrophone(string path, IvcChange change)
+    /// <param name="before">Nordo's last change, if it hasn't been undone.</param>
+    public static IvcChange SetMicrophone(string path, string device, IvcChange? before = null)
     {
-        if (File.Exists(path)) File.WriteAllText(path, Restore(File.ReadAllText(path, Encoding.Latin1), Capture, change.Value, change.Original), Encoding.Latin1);
+        // Another copy of BMS, so put that one back first.
+        if (before is not null && before.File != path) UndoMicrophone(before);
+        var replaced = Change(path, text => Set(text, Capture, device));
+        // Keep the pilot's own line, not one that Nordo wrote.
+        var ours = before is not null && before.File == path && replaced == $"{Capture} = {before.Value}";
+        return new IvcChange(device, ours ? before!.Original : replaced, path);
+    }
+
+    public static void UndoMicrophone(IvcChange change)
+    {
+        if (File.Exists(change.File)) File.WriteAllText(change.File, Restore(File.ReadAllText(change.File, Encoding.Latin1), Capture, change.Value, change.Original), Encoding.Latin1);
     }
 
     private static string Change(string path, Func<string, (string Text, string Original)> change)

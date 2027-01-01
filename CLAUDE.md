@@ -8,7 +8,7 @@ Captions game radio voice for deaf and hard-of-hearing players, and speaks their
 - Logs and the diagnostics export must never contain captions or callsigns.
 - New source files need the MPL-2.0 notice at the top. Record new dependencies in `THIRD-PARTY-NOTICES.md`.
 
-- Spoken replies: `src/Nordo.Core/Replies` holds the phrases, menu (a state machine), queue and button watcher; `src/Nordo.App/ReplyService.cs` joins them up; `Platform/WindowsVoice.cs` and `WindowsButtons.cs` are the Windows parts. They send through `OpenFreqAdapter`, or through `PushToTalkSender`, which holds BMS's transmit key and plays into a virtual audio cable. `CableService` joins that up, and `Platform/KeyGuard.cs` is the second process that releases the key after a crash.
+- Spoken replies: `src/Nordo.Core/Replies` holds the phrases, menu (a state machine), queue and button watcher; `src/Nordo.App/ReplyService.cs` joins them up; `Platform/WindowsVoice.cs` and `WindowsButtons.cs` are the Windows parts. They send through `OpenFreqAdapter`, or through `PushToTalkSender`, which holds BMS's transmit key and plays into a virtual audio cable. `CableService` joins that up, and `Platform/KeyGuard.cs` is the second process that releases the key after a crash, or when Windows refuses to let NordoBMS release it. `CaptionPage.cs` serves the overlay as a local web page for VR.
 - `src/Nordo.Core/Bms/BmsMemory.cs` reads BMS's shared memory and never writes to it. `tests/Nordo.Tests/FakeBms.cs` pretends to be BMS.
 - `integrations/openfreq` holds a patch for OpenFreq's client (named pipe, per-speaker audio, replies), a build script, and how the link works. `OpenFreqAdapter` is this side of it. Never contact OpenFreq's maintainers or open a pull request there unless asked.
 
