@@ -35,6 +35,8 @@ You need Windows 11, Falcon BMS running in a window or borderless, about 1 GB of
 2. Windows may say it protected your PC, because the installer isn't signed yet. Choose **More info**, then **Run anyway**.
 3. Follow the setup steps. They take about 10 minutes, and you don't need to hear anything.
 
+To update, run the newer `NordoBMS-win-Setup.exe`. You don't need to uninstall first: it closes the old version, replaces it, and keeps your settings and the speech model. Do it between flights, not in one. The **Help** tab shows which version you have.
+
 Before each flight, press **Print** on the BMS briefing screen so NordoBMS knows the callsigns in your package.
 
 With the ordinary OpenFreq, set **Radio 1 Pan** fully left and **Radio 2 Pan** fully right in its settings. That's how NordoBMS knows which radio each call is on.

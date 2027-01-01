@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System.IO.Compression;
+using System.Reflection;
 using Avalonia.Threading;
 using Nordo.App.Platform;
 using Nordo.App.ViewModels;
@@ -276,5 +277,6 @@ public sealed class AppController
 
 internal static class AppInfo
 {
-    public static string Version { get; } = typeof(AppInfo).Assembly.GetName().Version?.ToString(3) ?? "unknown";
+    /// <summary>Such as "0.1.1", or "0.1.1-test.45" for a test build. The commit that .NET adds after a plus sign is left out.</summary>
+    public static string Version { get; } = typeof(AppInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "unknown";
 }

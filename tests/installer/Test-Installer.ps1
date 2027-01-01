@@ -2,9 +2,9 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-# Installs NordoBMS on a clean build machine, checks the overlay on a real desktop, then uninstalls it.
+# Installs an older NordoBMS on a clean build machine, updates it, checks the overlay on a real desktop, then uninstalls it.
 # Don't run this on your own PC: it replaces your NordoBMS settings.
-param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Pictures)
+param([Parameter(Mandatory)][string]$Older, [Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Version, [Parameter(Mandatory)][string]$Pictures)
 
 $ErrorActionPreference = 'Stop'
 if (-not $env:CI) { throw 'This replaces NordoBMS settings, so it only runs on a build machine.' }
@@ -65,9 +65,23 @@ New-Item -ItemType Directory -Force (Split-Path $ini), (Join-Path $bms 'User'), 
 @{ version = 1; setupComplete = $true; bmsFolder = $bms; ivcOriginalOffset = '#offset = 0'
    ivcMicrophone = @{ value = 'CABLE Output (VB-Audio Virtual Cable)'; original = 'capture = Headset'; file = $ini } } | ConvertTo-Json | Set-Content (Join-Path $data 'settings.json')
 
-Start-Process $Setup -ArgumentList '--silent' -Wait
+function Get-InstalledVersion { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\NordoBMS').DisplayVersion }
 $exe = Join-Path $env:LOCALAPPDATA 'NordoBMS\current\NordoBMS.exe'
+Start-Process $Older -ArgumentList '--silent' -Wait
 Assert-That 'the installer put the app in place' (Test-Path $exe)
+Assert-That "Windows lists the older version ($(Get-InstalledVersion))" ((Get-InstalledVersion) -eq '0.0.1')
+
+# Running the new installer while the old version is open, as a pilot would.
+$running = Start-Process $exe -PassThru
+Wait-For 'the older version to open' { [Win]::FindWindow([NullString]::Value, 'NordoBMS') -ne 0 } | Out-Null
+Start-Process $Setup -ArgumentList '--silent' -Wait
+Assert-That 'the installer closed the running version' $running.HasExited
+Assert-That "Windows lists the new version ($(Get-InstalledVersion))" ((Get-InstalledVersion) -eq $Version)
+Assert-That 'only one version is installed' (@(Get-ChildItem $env:LOCALAPPDATA -Directory -Filter 'NordoBMS*' | Where-Object Name -ne 'NordoBMS-Data').Count -eq 1)
+$kept = Get-Content (Join-Path $data 'settings.json') -Raw | ConvertFrom-Json
+Assert-That 'updating kept the settings' ($kept.setupComplete -and $kept.bmsFolder -eq $bms -and $kept.ivcOriginalOffset -eq '#offset = 0')
+Assert-That 'updating kept the speech model' (Test-Path (Join-Path $data 'models\part.bin'))
+Assert-That "updating left IVC's settings alone" ([IO.File]::ReadAllText($ini).Contains('offset = 2'))
 Assert-That 'there is a Start menu shortcut' (Get-ChildItem ([Environment]::GetFolderPath('Programs')) -Recurse -Filter 'NordoBMS*.lnk')
 
 Get-Process NordoBMS -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -148,6 +162,7 @@ Assert-That 'clicks go through again afterwards' ($style -band $passThrough)
 
 Stop-Process -Id $app.Id -Force
 Get-Content (Join-Path $data 'nordo.log')
+Assert-That 'the app says which version it is' (Select-String -Path (Join-Path $data 'nordo.log') -SimpleMatch "NordoBMS $Version started")
 
 Start-Process (Join-Path $env:LOCALAPPDATA 'NordoBMS\Update.exe') -ArgumentList '--uninstall', '--silent' -Wait
 Wait-For 'the app to be removed' { -not (Test-Path $exe) } | Out-Null

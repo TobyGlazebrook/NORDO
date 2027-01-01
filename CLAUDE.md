@@ -24,7 +24,7 @@ The app, from the repo root:
 - Tests: `dotnet test tests/Nordo.Tests`. Set `NORDO_MODELS` to a folder to include the real speech model (it downloads 480 MB there the first time), and `NORDO_SCREENSHOTS` to save a picture of each screen.
 - Run it, on Windows: `dotnet run --project src/Nordo.App`. Set `NORDO_DATA` to a folder to keep test settings apart from real ones.
 - Score a recorded flight, after correcting its `words.txt`: `dotnet run -c Release --project tools/Nordo.Replay -- RECORDING_FOLDER [MODELS_FOLDER]`
-- `.github/workflows/app.yml` tests on Windows, builds the installer, then installs, uses and uninstalls it. A tag such as `v0.1.0` also leaves a draft release.
+- `.github/workflows/app.yml` tests on Windows, builds the installer, then installs an older version, updates it, uses it and uninstalls it. Each build is numbered, such as `0.1.1-test.45`, from the version in `Directory.Build.props`. A tag such as `v0.1.1` also leaves a draft release. Raise the version in `Directory.Build.props` after each release, or test builds will look older than it.
 
 - `.github/workflows/openfreq.yml` applies the patch to OpenFreq on Windows, builds it and runs its tests.
 
