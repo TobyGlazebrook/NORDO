@@ -16,6 +16,8 @@ Nordo is licensed under MPL-2.0. The parts below keep their own licences. None o
 | [SkiaSharp](https://github.com/mono/SkiaSharp) and [HarfBuzzSharp](https://github.com/mono/SkiaSharp) | Included by Avalonia, for drawing and text | MIT |
 | [.NET Community Toolkit](https://github.com/CommunityToolkit/dotnet) (MVVM) | NuGet package for the app's screens | MIT |
 | [Velopack](https://github.com/velopack/velopack) | NuGet package and build tool for the installer and updates | MIT |
+| [System.Speech](https://github.com/dotnet/runtime) | NuGet package for speaking replies with Windows voices | MIT |
+| [Vortice.Windows](https://github.com/amerkoleci/Vortice.Windows) (DirectInput) and [SharpGenTools](https://github.com/SharpGenTools/SharpGenTools) | NuGet packages for reading HOTAS buttons | MIT |
 | [.NET runtime](https://github.com/dotnet/runtime) | Included in the installer | MIT |
 | [OpenFreq](https://github.com/UOAF/OpenFreq) | `integrations/openfreq/companion-link.patch` changes its client; it is downloaded and built by whoever wants it | MPL-2.0 |
 | [Microsoft.NET.Test.Sdk](https://github.com/microsoft/vstest) | NuGet package for unit tests | MIT |

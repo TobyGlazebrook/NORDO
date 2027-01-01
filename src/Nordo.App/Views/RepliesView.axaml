@@ -1,0 +1,89 @@
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+     License, v. 2.0. If a copy of the MPL was not distributed with this
+     file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Nordo.App.ViewModels"
+             xmlns:v="using:Nordo.App.Views"
+             x:Class="Nordo.App.Views.RepliesView"
+             x:DataType="vm:RepliesViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="10" Margin="8,16">
+      <TextBlock Classes="title" Text="Speak from a button" />
+      <TextBlock Text="Press a button, choose a phrase, and NordoBMS says it on the radio for you. You don't need a microphone, and it works with captions on or off." />
+      <CheckBox IsChecked="{Binding Enabled}" Content="Turn on spoken replies" />
+      <TextBlock Text="{Binding Status}" AutomationProperties.LiveSetting="Polite" />
+
+      <TextBlock Classes="heading" Text="Buttons" />
+      <TextBlock Classes="note" Text="A hat switch suits the four menu directions. Avoid buttons that BMS already uses, because BMS still sees them." />
+      <ItemsControl ItemsSource="{Binding Buttons}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:BindRow">
+            <Grid ColumnDefinitions="*,*,Auto,Auto" ColumnSpacing="8" Margin="0,2">
+              <TextBlock VerticalAlignment="Center" Text="{Binding Label}" />
+              <TextBlock Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding ButtonName}" AutomationProperties.LiveSetting="Polite" />
+              <Button Grid.Column="2" Content="Change" Command="{Binding ChangeCommand}" AutomationProperties.Name="{Binding Label, StringFormat='Change the button for {0}'}" />
+              <Button Grid.Column="3" Content="Clear" Command="{Binding ClearCommand}" AutomationProperties.Name="{Binding Label, StringFormat='Clear the button for {0}'}" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Text="Give one phrase its own button" />
+      <ComboBox ItemsSource="{Binding Phrases}" SelectedItem="{Binding DirectPhrase}" PlaceholderText="Choose a phrase" HorizontalAlignment="Stretch" AutomationProperties.Name="Phrase for a button" />
+      <WrapPanel ItemSpacing="10" LineSpacing="10">
+        <Button Content="Add a UHF button" Command="{Binding AddDirectUhfCommand}" />
+        <Button Content="Add a VHF button" Command="{Binding AddDirectVhfCommand}" />
+      </WrapPanel>
+
+      <TextBlock Classes="heading" Text="Type to speak" />
+      <TextBox Text="{Binding Typed}" PlaceholderText="Type what to say" AutomationProperties.Name="What to say" />
+      <WrapPanel ItemSpacing="10" LineSpacing="10">
+        <Button Content="Say on UHF" Command="{Binding SendUhfCommand}" />
+        <Button Content="Say on VHF" Command="{Binding SendVhfCommand}" />
+      </WrapPanel>
+
+      <TextBlock Classes="heading" Text="Voice" />
+      <ComboBox ItemsSource="{Binding Voices}" SelectedItem="{Binding Voice}" HorizontalAlignment="Stretch" AutomationProperties.Name="Voice" />
+      <v:LabelledSlider Label="Speed" Value="{Binding Speed}" Minimum="-10" Maximum="10" />
+
+      <TextBlock Classes="heading" Text="Phrases" />
+      <TextBlock Classes="note" Text="{}{callsign} becomes your callsign. For {bearing}, {range} and {altitude}, the menu asks you for the number. Urgent phrases don't wait for others to finish talking." />
+      <ItemsControl ItemsSource="{Binding Layers}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:LayerRow">
+            <Border Background="#18808080" CornerRadius="6" Padding="12" Margin="0,4">
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                  <TextBox Text="{Binding Name}" FontWeight="SemiBold" AutomationProperties.Name="Layer name" />
+                  <Button Grid.Column="1" Content="Move up" Command="{Binding MoveUpCommand}" />
+                  <Button Grid.Column="2" Content="Remove layer" Command="{Binding RemoveCommand}" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Phrases}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PhraseRow">
+                      <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" Margin="0,2">
+                        <TextBox Text="{Binding Text}" AutomationProperties.Name="Phrase" />
+                        <CheckBox Grid.Column="1" IsChecked="{Binding Urgent}" Content="Urgent" />
+                        <Button Grid.Column="2" Content="Up" Command="{Binding MoveUpCommand}" />
+                        <Button Grid.Column="3" Content="Remove" Command="{Binding RemoveCommand}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Content="Add a phrase" Command="{Binding AddPhraseCommand}" />
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <WrapPanel ItemSpacing="10" LineSpacing="10">
+        <Button Classes="accent" Content="Save phrases" Command="{Binding SavePhrasesCommand}" />
+        <Button Content="Add a layer" Command="{Binding AddLayerCommand}" />
+        <Button Content="Open a phrase file" Click="OnImport" />
+        <Button Content="Save a file to share" Click="OnExport" />
+        <Button Content="Go back to the starter phrases" Command="{Binding UseStarterCommand}" />
+      </WrapPanel>
+      <TextBlock Text="{Binding Message}" AutomationProperties.LiveSetting="Polite" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

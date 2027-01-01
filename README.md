@@ -1,6 +1,6 @@
 # NordoBMS
 
-NordoBMS puts captions for human radio calls on top of Falcon BMS, for deaf and hard-of-hearing pilots. It works with IVC, the voice client that comes with BMS. It also works with OpenFreq, and shows who is talking if you use [a modified OpenFreq](integrations/openfreq/README.md). Spoken replies from a button press are planned next.
+NordoBMS puts captions for human radio calls on top of Falcon BMS, for deaf and hard-of-hearing pilots. It works with IVC, the voice client that comes with BMS. It also works with OpenFreq, and shows who is talking if you use [a modified OpenFreq](integrations/openfreq/README.md). With that OpenFreq it can also speak for you: press a button, choose a phrase, and it says it on the radio. Replies through IVC are planned.
 
 **This is a trial.** Captions can be wrong, including bearings, altitudes and callsigns, and some calls may be missed. It hasn't been tested in a real mission yet. Don't rely on it alone.
 

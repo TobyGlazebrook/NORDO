@@ -31,10 +31,13 @@ public sealed class App : Application
         log.Write($"NordoBMS {AppInfo.Version} started on {Environment.OSVersion}.");
         var models = new ModelStore(AppPaths.Models, new HttpClient { Timeout = Timeout.InfiniteTimeSpan });
         var app = new AppController(new SettingsStore(AppPaths.Settings), models, log);
-        var main = new MainViewModel(app, new Updater(log));
+        var overlay = new OverlayWindow(app);
+        overlay.Show();
+        app.UseReplies(new WindowsVoice(() => app.Settings.Replies), new WindowsButtons(overlay.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero, log.Write));
 
         // Closing the window leaves captions running in the tray, so quitting has to be chosen.
         desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        var main = new MainViewModel(app, new Updater(log));
         var window = new MainWindow(app) { DataContext = main };
         window.Closing += (_, e) =>
         {
@@ -43,7 +46,6 @@ public sealed class App : Application
             window.Hide();
         };
         desktop.MainWindow = window;
-        new OverlayWindow(app).Show();
 
         void Open()
         {
@@ -57,7 +59,7 @@ public sealed class App : Application
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(Item("Quit", async () =>
         {
-            await app.StopAsync();
+            await app.QuitAsync();
             desktop.Shutdown();
         }));
         var icon = new WindowIcon(AssetLoader.Open(new Uri("avares://NordoBMS/Assets/nordo.ico")));
@@ -67,6 +69,7 @@ public sealed class App : Application
         TrayIcon.SetIcons(this, [tray]);
 
         if (app.Settings.SetupComplete && models.Ready) app.Start();
+        else _ = app.RestartAsync(); // Spoken replies work without captions.
         _ = app.WatchBriefingAsync(CancellationToken.None);
         _ = main.CheckForUpdatesAsync();
     }

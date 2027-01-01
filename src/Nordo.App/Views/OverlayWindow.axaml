@@ -31,6 +31,29 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
+      <ItemsControl ItemsSource="{Binding Replies}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:ReplyLine">
+            <Border CornerRadius="6" Background="#DD10202E" Padding="12,6" Margin="0,2">
+              <TextBlock Text="{Binding Text}" Foreground="White" FontSize="{Binding $parent[ItemsControl].((vm:OverlayViewModel)DataContext).Settings.FontSize}" />
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Border IsVisible="{Binding Menu, Converter={x:Static ObjectConverters.IsNotNull}}" CornerRadius="6" Background="#EE10202E"
+              BorderBrush="#56B4E9" BorderThickness="2" Padding="12,8" Margin="0,2">
+        <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,*">
+          <TextBlock Grid.ColumnSpan="2" Text="{Binding MenuTitle}" Foreground="#56B4E9" FontWeight="Bold" FontSize="{Binding Settings.FontSize}" Margin="0,0,0,4" />
+          <TextBlock Grid.Row="1" Grid.Column="0" IsVisible="{Binding Menu.Up, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}"
+                     Text="{Binding Menu.Up, StringFormat='↑  {0}'}" Foreground="White" FontSize="{Binding Settings.FontSize}" Margin="0,3,10,3" />
+          <TextBlock Grid.Row="1" Grid.Column="1" IsVisible="{Binding Menu.Right, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}"
+                     Text="{Binding Menu.Right, StringFormat='→  {0}'}" Foreground="White" FontSize="{Binding Settings.FontSize}" Margin="0,3,10,3" />
+          <TextBlock Grid.Row="2" Grid.Column="0" IsVisible="{Binding Menu.Down, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}"
+                     Text="{Binding Menu.Down, StringFormat='↓  {0}'}" Foreground="White" FontSize="{Binding Settings.FontSize}" Margin="0,3,10,3" />
+          <TextBlock Grid.Row="2" Grid.Column="1" IsVisible="{Binding Menu.Left, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}"
+                     Text="{Binding Menu.Left, StringFormat='←  {0}'}" Foreground="White" FontSize="{Binding Settings.FontSize}" Margin="0,3,10,3" />
+        </Grid>
+      </Border>
     </StackPanel>
   </Border>
     <Border IsVisible="{Binding IsMoving}" HorizontalAlignment="Left" Width="8" Height="56" CornerRadius="4" Background="#56B4E9" />

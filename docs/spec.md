@@ -92,6 +92,15 @@ Live values can't be fully rendered in advance, so T12 joins ready-made clips of
 
 BMS publishes live cockpit data through shared memory. Position, heading, altitude, fuel and bullseye are expected to be there, and radar contacts are not. Check the exact list before designing T12.
 
+**Built so far**
+
+- Replies work only through the modified OpenFreq. IVC and the ordinary OpenFreq still need the virtual cable and a pressed push-to-talk key, including something to release that key after a crash (T8).
+- T1 to T6, T10, T11, T13 and T14 are built, and T7 is a box on the Replies tab rather than on the overlay. T8 is done for OpenFreq, which lets go of the radio itself when NordoBMS disappears.
+- T12 fills in only `{callsign}`. Any other placeholder stops the phrase from being sent and says why.
+- The menu uses four directions, to suit a hat switch. When there are more than four choices, left turns the page.
+- Speech comes from the voices in Windows.
+- Against a real OpenFreq server, 100 replies in a row were sent and released, and killing NordoBMS mid-reply silenced the radio in about half a second. None of this has been tried with BMS, a HOTAS or a real pilot.
+
 **Starter phrases**
 
 These cover most of what a wingman says. They're a first guess: ask deaf and mute pilots which calls matter most to them.
@@ -184,7 +193,7 @@ record SpeakerGuess(string Id, string? Name, float Confidence);
 | Part | Choice | Reason |
 | --- | --- | --- |
 | Speech to text | Benchmark [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) streaming models against Whisper | Streaming gives partial text; Whisper may be more accurate |
-| Text to speech | sherpa-onnx voices, with Windows voices as fallback | One library also covers voice detection and speaker matching |
+| Text to speech | Windows voices, with sherpa-onnx voices as a later option | No download, and sherpa-onnx needs a separate step to turn text into sounds |
 | Processing | CPU by default, GPU optional | BMS needs the GPU |
 | User interface | Avalonia | OpenFreq uses it, which makes sharing code easier |
 | Overlay | Transparent, click-through, always on top | Works with BMS in borderless mode |

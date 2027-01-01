@@ -35,6 +35,7 @@ public sealed partial class OverlayWindow : Window
         _timer.Tick += (_, _) =>
         {
             _app.Overlay.Tidy();
+            _app.Replies?.Tick();
             OverlayWindowStyle.KeepOnTop(this);
         };
         Opened += (_, _) =>

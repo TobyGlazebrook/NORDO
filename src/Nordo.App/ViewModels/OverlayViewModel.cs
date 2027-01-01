@@ -6,6 +6,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Nordo.Core.Captions;
 using Nordo.Core.Radio;
+using Nordo.Core.Replies;
 using Nordo.Core.Setup;
 
 namespace Nordo.App.ViewModels;
@@ -19,6 +20,32 @@ public sealed partial class CaptionLine(Caption caption, DateTime changed, int s
     public partial Caption Caption { get; set; } = caption;
 
     public DateTime Changed { get; set; } = changed;
+}
+
+/// <summary>How a spoken reply is getting on.</summary>
+public sealed partial class ReplyLine(ReplyUpdate update, DateTime changed) : ObservableObject
+{
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Text))]
+    public partial ReplyUpdate Update { get; set; } = update;
+
+    public DateTime Changed { get; set; } = changed;
+
+    public string Text
+    {
+        get
+        {
+            var radio = Update.Radio.ToString().ToUpperInvariant();
+            return Update.State switch
+            {
+                ReplyState.Waiting => $"… Waiting to say on {radio}: {Update.Text}",
+                ReplyState.Sending => $"▶ Saying on {radio}: {Update.Text}",
+                ReplyState.Sent => $"✓ Sent on {radio}: {Update.Text}",
+                ReplyState.Cancelled => $"✗ Stopped: {Update.Text}",
+                _ => $"✗ Not sent on {radio}: {Update.Text}. {Update.Problem}",
+            };
+        }
+    }
 }
 
 /// <summary>Which captions are on screen, and for how long.</summary>
@@ -40,6 +67,14 @@ public sealed partial class OverlayViewModel : ObservableObject
     }
 
     public ObservableCollection<CaptionLine> Lines { get; } = [];
+    public ObservableCollection<ReplyLine> Replies { get; } = [];
+
+    /// <summary>The reply menu, or null while it's closed.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MenuTitle))]
+    public partial MenuView? Menu { get; set; }
+
+    public string? MenuTitle => Menu is null ? null : $"Reply on {Menu.Radio.ToString().ToUpperInvariant()}   {Menu.Title}";
 
     [ObservableProperty]
     public partial OverlaySettings Settings { get; set; }
@@ -80,6 +115,12 @@ public sealed partial class OverlayViewModel : ObservableObject
         return colour;
     }
 
+    public void Show(ReplyUpdate update)
+    {
+        if (Replies.FirstOrDefault(r => r.Update.Id == update.Id) is { } line) (line.Update, line.Changed) = (update, _now());
+        else Replies.Add(new ReplyLine(update, _now()));
+    }
+
     public void Remove(long id)
     {
         if (Lines.FirstOrDefault(l => l.Caption.Id == id) is { } line) Lines.Remove(line);
@@ -91,6 +132,8 @@ public sealed partial class OverlayViewModel : ObservableObject
     public void Tidy()
     {
         if (_now() >= _noticeEnds) Notice = null;
+        foreach (var reply in Replies.Where(r => r.Update.State is ReplyState.Sent or ReplyState.Failed or ReplyState.Cancelled && _now() - r.Changed >= NoticeTime).ToList())
+            Replies.Remove(reply);
         for (var i = Lines.Count - 1; i >= 0; i--)
         {
             var finished = Lines[i].Caption.State is CaptionState.Final or CaptionState.NotUnderstood;

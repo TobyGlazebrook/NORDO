@@ -22,6 +22,8 @@
     <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="System.Speech" Version="10.0.16" />
+    <PackageReference Include="Vortice.DirectInput" Version="3.9.0" />
     <PackageReference Include="Velopack" Version="1.2.161" />
     <ProjectReference Include="../Nordo.Core/Nordo.Core.csproj" />
   </ItemGroup>

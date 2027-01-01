@@ -5,6 +5,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Nordo.Core.Bms;
+using Nordo.Core.Replies;
 
 namespace Nordo.Core.Setup;
 
@@ -46,6 +47,7 @@ public sealed record Settings
     public bool ShowPartial { get; init; } = true;
     public int Threads { get; init; } = 2;
     public OverlaySettings Overlay { get; init; } = new();
+    public ReplySettings Replies { get; init; } = new();
 
     public string ProcessName => VoiceClient == VoiceClient.Ivc ? "IVC Client" : OpenFreqProcess;
 
@@ -56,6 +58,7 @@ public sealed record Settings
         // Version 0.1.0 guessed the name wrongly.
         OpenFreqProcess = OpenFreqProcess == "OpenFreq" ? OpenFreqSettings.ProcessName : OpenFreqProcess,
         Threads = Math.Clamp(Threads, 1, 8),
+        Replies = (Replies ?? new ReplySettings()).Checked(),
         Overlay = Overlay with
         {
             Width = Math.Clamp(Overlay.Width, OverlaySettings.MinWidth, OverlaySettings.MaxWidth),

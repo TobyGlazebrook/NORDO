@@ -8,6 +8,7 @@ using Nordo.App.Platform;
 using Nordo.App.ViewModels;
 using Nordo.Core.Bms;
 using Nordo.Core.Captions;
+using Nordo.Core.Replies;
 using Nordo.Core.Setup;
 using Nordo.Core.Speech;
 
@@ -17,8 +18,10 @@ namespace Nordo.App;
 public sealed class AppController
 {
     private readonly SettingsStore _store;
+    private readonly SemaphoreSlim _switching = new(1);
     private CancellationTokenSource? _stop;
     private Task _running = Task.CompletedTask;
+    private bool _quitting;
 
     public AppController(SettingsStore store, ModelStore models, Log log)
     {
@@ -34,7 +37,11 @@ public sealed class AppController
     public Log Log { get; }
     public OverlayViewModel Overlay { get; }
     public SessionStatus Status { get; private set; } = new(SessionState.Stopped, CaptionSession.StoppedMessage);
-    public bool IsRunning => _stop is not null;
+    /// <summary>Whether captions are wanted. Spoken replies can be on without them.</summary>
+    public bool IsRunning { get; private set; }
+
+    /// <summary>Null until <see cref="UseReplies"/>.</summary>
+    public ReplyService? Replies { get; private set; }
 
     public BriefingStatus Briefing { get; private set; } = new(BriefingState.NotUsed);
 
@@ -47,6 +54,7 @@ public sealed class AppController
         Settings = change(Settings).Checked();
         _store.Save(Settings);
         Overlay.Settings = Settings.Overlay;
+        Replies?.Apply();
     }
 
     /// <summary>Looks for a newly printed briefing until cancelled, whether or not captions are running.</summary>
@@ -68,6 +76,7 @@ public sealed class AppController
         var changed = printed || found.State != Briefing.State;
         Briefing = found;
         if (!changed) return;
+        Replies?.Apply();
         BriefingChanged?.Invoke();
         if (!announce || !printed) return;
         if (found is { State: BriefingState.Ready, Briefing: { } briefing })
@@ -76,34 +85,59 @@ public sealed class AppController
             Overlay.Notify("✗ The briefing couldn't be read. See NordoBMS for why.");
     }
 
+    public void UseReplies(ISpeechVoice voice, IButtonSource buttons) => Replies = new ReplyService(this, voice, buttons);
+
     public void Start()
     {
-        if (_stop is not null) return;
-        _stop = new CancellationTokenSource();
-        var session = new CaptionSession(Settings, Models, Log);
-        session.StatusChanged += status => Dispatcher.UIThread.Post(() => SetStatus(status));
-        session.CaptionChanged += caption => Dispatcher.UIThread.Post(() => Overlay.Show(caption));
-        session.CaptionRemoved += id => Dispatcher.UIThread.Post(() => Overlay.Remove(id));
-        var ct = _stop.Token;
-        _running = Task.Run(() => session.RunAsync(ct), CancellationToken.None);
+        if (IsRunning) return;
+        IsRunning = true;
+        _ = RestartAsync();
     }
 
     public async Task StopAsync()
     {
-        if (_stop is null) return;
-        var stop = _stop;
-        _stop = null;
-        await stop.CancelAsync();
-        await _running;
-        stop.Dispose();
+        if (!IsRunning) return;
+        IsRunning = false;
+        await RestartAsync();
         Overlay.Clear();
     }
 
+    /// <summary>Stops what's running, then starts whatever the settings now ask for.</summary>
     public async Task RestartAsync()
     {
-        if (!IsRunning) return;
-        await StopAsync();
-        Start();
+        await _switching.WaitAsync();
+        try
+        {
+            if (_stop is { } stop)
+            {
+                _stop = null;
+                await stop.CancelAsync();
+                await _running;
+                stop.Dispose();
+            }
+            if (!_quitting && (IsRunning || Settings is { Replies.Enabled: true, VoiceClient: VoiceClient.OpenFreq })) Begin();
+        }
+        finally { _switching.Release(); }
+    }
+
+    /// <summary>Lets go of the radio if a reply is being sent, and stops everything.</summary>
+    public async Task QuitAsync()
+    {
+        _quitting = true;
+        Replies?.Dispose();
+        await RestartAsync();
+    }
+
+    private void Begin()
+    {
+        var session = new CaptionSession(Settings, Models, Log, IsRunning);
+        session.StatusChanged += status => Dispatcher.UIThread.Post(() => SetStatus(status));
+        session.CaptionChanged += caption => Dispatcher.UIThread.Post(() => Overlay.Show(caption));
+        session.CaptionRemoved += id => Dispatcher.UIThread.Post(() => Overlay.Remove(id));
+        session.ReplySenderChanged += sender => Dispatcher.UIThread.Post(() => Replies?.SetSender(sender));
+        _stop = new CancellationTokenSource();
+        var ct = _stop.Token;
+        _running = Task.Run(() => session.RunAsync(ct), CancellationToken.None);
     }
 
     /// <summary>Settings and the log, for sending to whoever is helping. Callsigns and the user's Windows name are left out.</summary>
@@ -117,7 +151,8 @@ public sealed class AppController
         try
         {
             var copy = new SettingsStore(Path.Combine(folder, "settings.json"));
-            copy.Save(Settings with { OwnCallsign = "", Callsigns = [] });
+            // Phrases can hold callsigns too.
+            copy.Save(Settings with { OwnCallsign = "", Callsigns = [], Replies = Settings.Replies with { Phrases = new PhraseSet([]), Binds = Settings.Replies.Binds.Where(b => b.Phrase is null).ToList() } });
             await File.WriteAllTextAsync(copy.Path, Clean(await File.ReadAllTextAsync(copy.Path)));
             if (File.Exists(Log.Path)) await File.WriteAllTextAsync(Path.Combine(folder, "nordo.log"), Clean(await File.ReadAllTextAsync(Log.Path)));
             await File.WriteAllTextAsync(Path.Combine(folder, "about.txt"),

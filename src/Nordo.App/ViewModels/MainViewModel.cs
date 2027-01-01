@@ -22,6 +22,7 @@ public sealed partial class MainViewModel : ObservableObject
         _app = app;
         _updater = updater;
         Settings = new SettingsViewModel(app);
+        Replies = new RepliesViewModel(app);
         app.StatusChanged += RefreshStatus;
         app.BriefingChanged += RefreshBriefing;
         if (!app.Settings.SetupComplete) RunSetup();
@@ -30,6 +31,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     public SettingsViewModel Settings { get; }
+    public RepliesViewModel Replies { get; }
     public string VersionText => $"Version {AppInfo.Version}, trial release";
 
     /// <summary>Null when setup isn't being shown.</summary>

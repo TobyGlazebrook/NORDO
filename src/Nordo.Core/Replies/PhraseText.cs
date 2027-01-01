@@ -1,0 +1,63 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System.Text.RegularExpressions;
+
+namespace Nordo.Core.Replies;
+
+/// <param name="Shown">What the overlay says, such as "bearing 040".</param>
+/// <param name="Spoken">What the voice says, such as "bearing zero four zero".</param>
+/// <param name="Missing">Placeholders that couldn't be filled. Don't send the phrase if there are any.</param>
+public sealed record FilledPhrase(string Shown, string Spoken, IReadOnlyList<string> Missing);
+
+/// <summary>Turns a phrase with placeholders into a finished sentence.</summary>
+public static partial class PhraseText
+{
+    private static readonly string[] Digits = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "niner"];
+
+    /// <summary>Placeholders the pilot fills in from the menu, and how many digits each has.</summary>
+    public static IReadOnlyDictionary<string, int> Picked { get; } = new Dictionary<string, int> { ["bearing"] = 3, ["range"] = 2, ["altitude"] = 2 };
+
+    /// <summary>The picked placeholders in a phrase, in the order they're said.</summary>
+    public static IReadOnlyList<string> ToPick(string text) =>
+        Placeholder().Matches(text).Select(m => m.Groups[1].Value).Where(Picked.ContainsKey).Distinct().ToList();
+
+    /// <param name="value">Gives the text for a placeholder, or null if it isn't known.</param>
+    public static FilledPhrase Fill(string text, Func<string, string?> value)
+    {
+        var missing = new List<string>();
+        string Replace(bool spoken) => Placeholder().Replace(text, match =>
+        {
+            var name = match.Groups[1].Value;
+            if (value(name) is not { Length: > 0 } found)
+            {
+                if (!missing.Contains(name)) missing.Add(name);
+                return match.Value;
+            }
+            return spoken ? Say(name, found) : Show(name, found);
+        });
+        return new FilledPhrase(Replace(spoken: false), Replace(spoken: true), missing);
+    }
+
+    private static string Show(string name, string value) => name switch
+    {
+        "range" => TrimZeros(value),
+        "altitude" => TrimZeros(value) + " thousand",
+        _ => value,
+    };
+
+    private static string Say(string name, string value) => name switch
+    {
+        // "Viper12" is said "Viper one two", and a bearing is said one digit at a time.
+        "callsign" or "bearing" => string.Join(' ', value.SelectMany(c =>
+            char.IsAsciiDigit(c) ? [" ", Digits[c - '0'], " "] : new[] { c.ToString() }).Aggregate("", (a, b) => a + b)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)),
+        _ => Show(name, value),
+    };
+
+    private static string TrimZeros(string digits) => digits.TrimStart('0') is { Length: > 0 } trimmed ? trimmed : "0";
+
+    [GeneratedRegex(@"\{([a-z]+)\}")]
+    private static partial Regex Placeholder();
+}

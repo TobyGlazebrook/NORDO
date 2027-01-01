@@ -4,10 +4,11 @@ Captions game radio voice for deaf and hard-of-hearing players, and speaks their
 
 - Read `docs/spec.md` before planning or changing features. It holds the requirements, architecture and release order.
 - `spike/` is a throwaway console app that tests the riskiest parts. `spike/README.md` says how to run it and what it must prove. Don't build the real app on top of it.
-- `src/Nordo.Core` holds audio capture, radio separation, recognition and settings. `src/Nordo.App` is the Avalonia app: overlay, wizard, settings and tray. `tests/Nordo.Tests` covers both.
+- `src/Nordo.Core` holds audio capture, radio separation, recognition and settings. `src/Nordo.App` is the Avalonia app: overlay, wizard, settings, replies and tray. `tests/Nordo.Tests` covers both.
 - Logs and the diagnostics export must never contain captions or callsigns.
 - New source files need the MPL-2.0 notice at the top. Record new dependencies in `THIRD-PARTY-NOTICES.md`.
 
+- Spoken replies: `src/Nordo.Core/Replies` holds the phrases, menu (a state machine), queue and button watcher; `src/Nordo.App/ReplyService.cs` joins them up; `Platform/WindowsVoice.cs` and `WindowsButtons.cs` are the Windows parts. They send only through `OpenFreqAdapter` so far.
 - `integrations/openfreq` holds a patch for OpenFreq's client (named pipe, per-speaker audio, replies), a build script, and how the link works. `OpenFreqAdapter` is this side of it. Never contact OpenFreq's maintainers or open a pull request there unless asked.
 
 ## Commands

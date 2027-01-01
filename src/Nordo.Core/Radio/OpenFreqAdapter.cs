@@ -16,6 +16,9 @@ public interface IReplySender
     /// <param name="audio">48 kHz mono.</param>
     /// <returns>Once it has been sent, or false if it couldn't be.</returns>
     Task<bool> SendAsync(RadioName radio, short[] audio, CancellationToken ct);
+
+    /// <summary>Whether someone is talking on that radio now.</summary>
+    bool IsBusy(RadioName radio);
 }
 
 /// <summary>
@@ -37,21 +40,23 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender
     private static readonly TimeSpan ForgetAfter = TimeSpan.FromMinutes(1);
 
     private readonly Stream _pipe;
-    private readonly string _vadModel;
+    private readonly string? _vadModel;
+    private readonly ConcurrentDictionary<RadioName, long> _lastHeard = [];
     private readonly Dictionary<(string Peer, int Khz), Voice> _voices = [];
     private readonly ConcurrentDictionary<int, TaskCompletionSource<bool>> _replies = [];
     private readonly SemaphoreSlim _writing = new(1);
     private readonly object _gate = new();
     private int _lastReply;
 
-    private OpenFreqAdapter(Stream pipe, string vadModel)
+    private OpenFreqAdapter(Stream pipe, string? vadModel)
     {
         _pipe = pipe;
         _vadModel = vadModel;
     }
 
+    /// <param name="vadModel">Null to send replies without captioning anything.</param>
     /// <returns>Null when OpenFreq isn't running, or doesn't have the companion link.</returns>
-    public static async Task<OpenFreqAdapter?> TryConnectAsync(string vadModel, CancellationToken ct, string pipeName = PipeName)
+    public static async Task<OpenFreqAdapter?> TryConnectAsync(string? vadModel, CancellationToken ct, string pipeName = PipeName)
     {
         // Only trust a pipe made by this same Windows user.
         var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
@@ -129,6 +134,9 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender
         }
     }
 
+    public bool IsBusy(RadioName radio) =>
+        _lastHeard.TryGetValue(radio, out var at) && Environment.TickCount64 - at < SilentAfter.TotalMilliseconds;
+
     public void Dispose() => _pipe.Dispose();
 
     private async Task WriteAsync(byte[] message)
@@ -182,6 +190,9 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender
         using var header = JsonDocument.Parse(payload.AsMemory(2, headerLength));
         var peer = header.RootElement.GetProperty("peer").GetString() ?? "";
         var khz = header.RootElement.GetProperty("khz").GetInt32();
+        var radio = ParseRadio(Text(header.RootElement, "radio"));
+        _lastHeard[radio] = Environment.TickCount64;
+        if (_vadModel is null) return;
         var mono = MemoryMarshal.Cast<byte, short>(payload.AsSpan(2 + headerLength));
 
         lock (_gate)
@@ -192,7 +203,7 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender
                 voice.Tracker = new CallTracker(_vadModel, StereoLayout.Mixed, e => onEvent(voice.Label(e)));
                 _voices[(peer, khz)] = voice;
             }
-            voice.Radio = ParseRadio(Text(header.RootElement, "radio"));
+            voice.Radio = radio;
             // Sound that OpenFreq made up to cover a lost packet has no name, so keep the one we know.
             if (Text(header.RootElement, "name") is { Length: > 0 } name) voice.Speaker = new Speaker(peer, name);
             voice.LastHeard = Environment.TickCount64;

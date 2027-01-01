@@ -11,7 +11,8 @@ using Nordo.Core.Speech;
 
 namespace Nordo.Core.Captions;
 
-public enum SessionState { Stopped, Loading, WaitingForClient, Listening, Failed }
+/// <summary><see cref="RepliesOnly"/> is when the pilot wants spoken replies without captions.</summary>
+public enum SessionState { Stopped, Loading, WaitingForClient, Listening, RepliesOnly, Failed }
 
 /// <param name="Warning">Something that will make captions worse, and what to do about it.</param>
 public sealed record SessionStatus(SessionState State, string Message, string? Warning = null);
@@ -19,15 +20,19 @@ public sealed record SessionStatus(SessionState State, string Message, string? W
 /// <summary>
 /// Keeps captions running: waits for the voice client to start, listens to it, and waits again when it closes.
 /// </summary>
-public sealed class CaptionSession(Settings settings, ModelStore models, Log log)
+/// <param name="captions">False to connect only for spoken replies, which needs no speech model.</param>
+public sealed class CaptionSession(Settings settings, ModelStore models, Log log, bool captions = true)
 {
     public const string StoppedMessage = "Turn them on before you fly. NordoBMS then waits for your voice client and starts by itself.";
     private static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan OpenFreqStartup = TimeSpan.FromSeconds(10);
 
-    /// <summary>All three are raised on background threads.</summary>
+    /// <summary>All of these are raised on background threads.</summary>
     public event Action<SessionStatus>? StatusChanged;
     public event Action<Caption>? CaptionChanged;
     public event Action<long>? CaptionRemoved;
+    /// <summary>What can send replies now, or null if nothing can.</summary>
+    public event Action<IReplySender?>? ReplySenderChanged;
 
     private BmsInstall? Bms => settings.BmsFolder is { } folder ? new BmsInstall(folder) : null;
 
@@ -66,6 +71,11 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
     private void Listen(int processId, CancellationToken ct)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (!captions)
+        {
+            ListenForReplies(processId, stop, ct);
+            return;
+        }
         Report(SessionState.Loading, "Loading the speech model.");
         var briefingTime = BriefingTime(); // Before reading it, so a change during the read is noticed.
         var briefing = BriefingStatus.Check(settings.BmsFolder, settings.UseBriefing, null, DateTime.Now).Briefing;
@@ -90,17 +100,47 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         }
         log.Write($"Listening to {settings.ProcessName}. Adapter: {adapter.GetType().Name}. Radio labels: {adapter.Capabilities.HasFlag(RadioCapabilities.RadioLabels)}. Briefing: {briefing is not null}.");
 
-        adapter.Run(pipeline.Accept, stop.Token);
+        ReplySenderChanged?.Invoke(adapter as IReplySender);
+        try { adapter.Run(pipeline.Accept, stop.Token); }
+        finally { ReplySenderChanged?.Invoke(null); }
         if (pipeline.Completion.IsFaulted) pipeline.Completion.GetAwaiter().GetResult();
         log.Write("Stopped listening.");
+    }
+
+    private void ListenForReplies(int processId, CancellationTokenSource stop, CancellationToken ct)
+    {
+        _ = Task.Run(() => WatchAsync(processId, BriefingTime(), stop), CancellationToken.None);
+        using var adapter = ConnectCompanion(processId, null, ct);
+        if (adapter is null)
+        {
+            Report(SessionState.RepliesOnly, StoppedMessage, "Spoken replies need the modified OpenFreq. See the Replies tab.");
+            stop.Token.WaitHandle.WaitOne();
+            return;
+        }
+        Report(SessionState.RepliesOnly, "Spoken replies are ready.");
+        log.Write("Connected for replies only.");
+        ReplySenderChanged?.Invoke(adapter);
+        try { adapter.Run(_ => { }, stop.Token); }
+        finally { ReplySenderChanged?.Invoke(null); }
+    }
+
+    /// <returns>Null if this OpenFreq doesn't have the companion link.</returns>
+    private OpenFreqAdapter? ConnectCompanion(int processId, string? vadModel, CancellationToken ct)
+    {
+        if (settings.VoiceClient != VoiceClient.OpenFreq) return null;
+        while (true)
+        {
+            if (OpenFreqAdapter.TryConnectAsync(vadModel, ct).GetAwaiter().GetResult() is { } companion) return companion;
+            // It may still be starting up.
+            if (StartTime(processId) is not { } started || DateTime.UtcNow - started > OpenFreqStartup) return null;
+            ct.ThrowIfCancellationRequested();
+        }
     }
 
     /// <summary>Prefers OpenFreq's companion link, because it knows who is talking.</summary>
     private (IRadioAdapter Adapter, string? Problem) CreateAdapter(int processId, CancellationToken ct)
     {
-        if (settings.VoiceClient == VoiceClient.OpenFreq
-            && OpenFreqAdapter.TryConnectAsync(models.Vad, ct).GetAwaiter().GetResult() is { } companion)
-            return (companion, null);
+        if (ConnectCompanion(processId, models.Vad, ct) is { } companion) return (companion, null);
 
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Listening to a voice client needs Windows.");
         var (layout, problem) = Layout(processId);
@@ -117,14 +157,20 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         }
         if (Bms is not { } bms) return (StereoLayout.Mixed, null);
 
-        DateTime? started = null;
+        return ChooseLayout(IvcSettings.ReadLayout(bms.IvcSettingsFile), File.GetLastWriteTimeUtc(bms.IvcSettingsFile), StartTime(processId));
+    }
+
+    private static DateTime? StartTime(int processId)
+    {
         try
         {
             using var process = Process.GetProcessById(processId);
-            started = process.StartTime.ToUniversalTime();
+            return process.StartTime.ToUniversalTime();
         }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
-        return ChooseLayout(IvcSettings.ReadLayout(bms.IvcSettingsFile), File.GetLastWriteTimeUtc(bms.IvcSettingsFile), started);
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
     }
 
     private static string? ProgramFolder(int processId)

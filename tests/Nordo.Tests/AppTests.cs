@@ -14,6 +14,7 @@ using Nordo.App.Views;
 using Nordo.Core.Bms;
 using Nordo.Core.Captions;
 using Nordo.Core.Radio;
+using Nordo.Core.Replies;
 using Nordo.Core.Setup;
 using Nordo.Core.Speech;
 using Xunit;
@@ -116,7 +117,7 @@ public sealed class AppTests : IDisposable
         Picture(window, "9-settings");
         main.Settings.FontSize = 30;
         Assert.Equal(30, app.Settings.Overlay.FontSize);
-        tabs.SelectedIndex = 2;
+        tabs.SelectedIndex = 3;
         Picture(window, "10-help");
         window.Close();
     }, TestContext.Current.CancellationToken);
@@ -159,6 +160,128 @@ public sealed class AppTests : IDisposable
         Assert.Equal([0, 1, 0], app.Overlay.Lines.Select(l => l.SpeakerColour));
         overlay.Close();
     }, TestContext.Current.CancellationToken);
+
+    /// <summary>From pressing real (pretend) buttons to OpenFreq getting the speech, with captions off and no speech model.</summary>
+    [Fact]
+    public Task Buttons_speak_a_reply_and_the_overlay_shows_it() => Session.Dispatch(async () =>
+    {
+        var app = Create();
+        var buttons = new FakeButtons();
+        app.UseReplies(new FakeVoice(), buttons);
+        app.Update(s => s with { SetupComplete = true, VoiceClient = VoiceClient.OpenFreq, OwnCallsign = "Viper12" });
+        var main = new MainViewModel(app);
+        var window = new MainWindow(app) { DataContext = main };
+        window.Show();
+        var tabs = Assert.IsType<TabControl>(((Panel)window.Content!).Children[1]);
+        tabs.SelectedIndex = 2;
+        Picture(window, "14-replies");
+        var overlay = new OverlayWindow(app);
+        overlay.Show();
+
+        // Bind a button to each of the seven jobs, in order.
+        for (var i = 0; i < 7; i++)
+        {
+            var changing = main.Replies.Buttons[i].ChangeCommand.ExecuteAsync(null);
+            await Task.Delay(60, TestContext.Current.CancellationToken);
+            await buttons.PressAsync($"b{i}");
+            await changing;
+            Assert.Equal($"Button b{i}", main.Replies.Buttons[i].ButtonName);
+        }
+        app.Update(s => s with { Replies = s.Replies with { Enabled = true } });
+
+        await using var openFreq = new FakeOpenFreq();
+        var connecting = OpenFreqAdapter.TryConnectAsync(null, TestContext.Current.CancellationToken, openFreq.PipeName);
+        await openFreq.ConnectedAsync();
+        using var adapter = (await connecting)!;
+        var running = Task.Run(() => adapter.Run(_ => { }, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+        app.Replies!.SetSender(adapter);
+
+        await buttons.PressAsync("b1"); // The menu for VHF.
+        await Until(() => app.Overlay.Menu is not null);
+        Picture(overlay, "15-overlay-menu");
+        await buttons.PressAsync("b2"); // Up: Answers.
+        await Until(() => app.Overlay.Menu!.Title == "Answers");
+        Picture(overlay, "16-overlay-phrases");
+        await buttons.PressAsync("b2"); // Up: "copy".
+        var (type, header, samples) = await openFreq.ReadAsync();
+        Assert.Equal(('R', "Radio2", FakeVoice.Length), (type, header!.Value.GetProperty("radio").GetString(), samples));
+        await Until(() => app.Overlay.Replies.Count == 1 && app.Overlay.Replies[0].Update.State == ReplyState.Sending);
+        Assert.Equal("▶ Saying on VHF: Viper12, copy", app.Overlay.Replies[0].Text);
+
+        await buttons.PressAsync("b6"); // Stop.
+        Assert.Equal('X', (await openFreq.ReadAsync()).Type);
+        await openFreq.DoneAsync(header.Value.GetProperty("id").GetInt32(), false);
+        await Until(() => app.Overlay.Replies[0].Update.State == ReplyState.Cancelled);
+
+        main.Replies.Typed = "Hello";
+        main.Replies.SendUhfCommand.Execute(null);
+        header = (await openFreq.ReadAsync()).Header;
+        await openFreq.DoneAsync(header!.Value.GetProperty("id").GetInt32(), true);
+        await Until(() => app.Overlay.Replies.Count == 2 && app.Overlay.Replies[1].Update.State == ReplyState.Sent);
+        Picture(overlay, "17-overlay-replies");
+
+        overlay.Close();
+        window.Close();
+        await app.QuitAsync();
+        await openFreq.DisposeAsync();
+        await running;
+        return true; // Without a result, Dispatch wouldn't wait for the end.
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task Phrases_can_be_edited_and_shared() => Session.Dispatch(() =>
+    {
+        var app = Create();
+        var replies = new RepliesViewModel(app);
+        replies.Layers[1].MoveUpCommand.Execute(null);
+        replies.Layers[0].Name = "Seen";
+        replies.Layers[0].Phrases[0].RemoveCommand.Execute(null);
+        replies.Layers[1].AddPhraseCommand.Execute(null);
+        replies.Layers[1].Phrases[^1].Text = "Mine";
+        replies.SavePhrasesCommand.Execute(null);
+        var saved = app.Settings.Replies.Phrases.Layers;
+        Assert.Equal(("Seen", "{callsign}, no joy", "Answers", "Mine"), (saved[0].Name, saved[0].Phrases[0].Text, saved[1].Name, saved[1].Phrases[^1].Text));
+
+        var file = Path.Combine(_folder, "phrases.json");
+        replies.Export(file);
+        replies.UseStarterCommand.Execute(null);
+        Assert.Equal("Answers", replies.Layers[0].Name);
+        replies.Import(file);
+        Assert.Equal("Seen", replies.Layers[0].Name);
+        File.WriteAllText(file, "not phrases");
+        replies.Import(file);
+        Assert.Contains("isn't a NordoBMS phrase file", replies.Message);
+        Assert.Equal("Seen", replies.Layers[0].Name);
+    }, TestContext.Current.CancellationToken);
+
+    private static async Task Until(Func<bool> ready)
+    {
+        for (var i = 0; i < 250 && !ready(); i++) await Task.Delay(20);
+        Assert.True(ready());
+    }
+
+    private sealed class FakeVoice : ISpeechVoice
+    {
+        public const int Length = 4800;
+        public short[] Render(string text) => new short[Length];
+    }
+
+    private sealed class FakeButtons : IButtonSource
+    {
+        private volatile string? _held;
+        public IReadOnlyCollection<Nordo.Core.Replies.Button> Held(IReadOnlySet<string>? wanted) =>
+            _held is { } id && wanted?.Contains(id) != false ? [new(id, $"Button {id}")] : [];
+        public void FindControllers() { }
+        public void Dispose() { }
+
+        public async Task PressAsync(string id)
+        {
+            await Task.Delay(50);
+            _held = id;
+            await Task.Delay(50);
+            _held = null;
+        }
+    }
 
     [Fact]
     public Task The_overlay_resizes_with_the_mouse() => Session.Dispatch(() =>

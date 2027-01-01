@@ -85,6 +85,10 @@
         </ScrollViewer>
       </TabItem>
 
+      <TabItem Header="Replies">
+        <v:RepliesView DataContext="{Binding Replies}" />
+      </TabItem>
+
       <TabItem Header="Help">
         <ScrollViewer>
           <StackPanel Spacing="12" Margin="8,16">
