@@ -22,20 +22,26 @@ public sealed record CaptureTestResult(string? Uhf, string? Vhf, string? Guard, 
 /// </summary>
 internal static class CaptureTest
 {
-    private static readonly TimeSpan ClipLength = TimeSpan.FromSeconds(15);
+    // The clip lasts 15 seconds, but a busy PC can start playing it late.
+    private static readonly TimeSpan GiveUpAfter = TimeSpan.FromSeconds(25);
 
     public static async Task<CaptureTestResult> RunAsync(ModelStore models, int threads, Action<Caption> onCaption, Action<long> onRemoved, CancellationToken ct)
     {
         var heard = new Dictionary<RadioName, string>();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         void Keep(Caption caption)
         {
-            if (caption.State == CaptionState.Final) lock (heard) heard[caption.Radio] = caption.Text;
             onCaption(caption);
+            if (caption.State != CaptionState.Final) return;
+            lock (heard)
+            {
+                heard[caption.Radio] = caption.Text;
+                if (heard.ContainsKey(RadioName.Uhf) && heard.ContainsKey(RadioName.Vhf) && heard.ContainsKey(RadioName.Guard)) stop.Cancel();
+            }
         }
 
         try
         {
-            using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
             await Task.Run(() => Capture(models, threads, Keep, onRemoved, stop), ct);
         }
         catch (Exception e) when (e is InvalidOperationException or TimeoutException or IOException or COMException or OperationCanceledException)
@@ -61,7 +67,7 @@ internal static class CaptureTest
         // 0x20001: play a file, without waiting for it.
         if (!PlaySound(AppPaths.TestCalls, IntPtr.Zero, 0x20001))
             throw new InvalidOperationException("Windows couldn't play the sample. Check that a sound device is connected.");
-        stop.CancelAfter(ClipLength);
+        stop.CancelAfter(GiveUpAfter);
         adapter.Run(pipeline.Accept, stop.Token);
     }
 

@@ -190,7 +190,12 @@ public class WindowsTests(ITestOutputHelper output)
         Assert.SkipWhen(folder is null || AudioDevice.Names(AudioDirection.Playback).Count == 0, "Needs a sound device and NORDO_MODELS.");
         var models = new ModelStore(folder, new HttpClient { Timeout = Timeout.InfiniteTimeSpan });
         if (!models.Ready) await models.EnsureAsync(new Progress<DownloadProgress>(), Stop);
-        var result = await CaptureTest.RunAsync(models, 2, _ => { }, _ => { }, Stop);
+        // The timings show what went wrong if a call goes missing.
+        var clock = Stopwatch.StartNew();
+        var steps = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var result = await CaptureTest.RunAsync(models, 2, c => steps.Enqueue($"{clock.Elapsed.TotalSeconds:0.0}s {c.Id} {c.Radio} {c.State} {c.Text}"),
+            id => steps.Enqueue($"{clock.Elapsed.TotalSeconds:0.0}s {id} removed"), Stop);
+        foreach (var step in steps) output.WriteLine(step);
         output.WriteLine($"UHF: {result.Uhf}. VHF: {result.Vhf}. Guard: {result.Guard}. {result.Error}");
         Assert.True(result.Passed);
     }
