@@ -216,6 +216,7 @@ record SpeakerGuess(string Id, string? Name, float Confidence);
 **OpenFreq** ([source code](https://github.com/UOAF/OpenFreq))
 
 - Each talker arrives as a separate stream, tagged with display name and frequency.
+- In GCI mode there are no cockpit radios, so captions show the frequency instead, such as "339.750". Panning makes no difference to the companion link, which takes the sound before that. Replies need BMS mode.
 - BMS allows one radio client at a time, so this app can’t connect as a second one. The adapter uses a small local link inside OpenFreq that streams audio out and accepts replies. It's written, as [a patch and a build script](../integrations/openfreq/README.md), and hasn't been offered to OpenFreq yet.
 - In a test with OpenFreq's real server and network code, two callers talking over each other on one radio were captioned separately with the right names, and the other pilot heard a reply. It hasn't been tested in BMS.
 - The server refuses a client whose first two version numbers differ from its own, so a patched client must be built for the version the group's server runs.

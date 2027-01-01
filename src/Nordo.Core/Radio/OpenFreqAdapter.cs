@@ -209,7 +209,8 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender
                 voice.Tracker = new CallTracker(_vadModel, StereoLayout.Mixed, e => onEvent(voice.Label(e)));
                 _voices[(peer, khz)] = voice;
             }
-            voice.Radio = radio;
+            // In GCI mode there are no cockpit radios, only frequencies.
+            (voice.Radio, voice.RadioLabel) = radio != RadioName.Unknown ? (radio, null) : (RadioBand.Of(khz / 1000.0), RadioBand.Text(khz / 1000.0));
             // Sound that OpenFreq made up to cover a lost packet has no name, so keep the one we know.
             if (Text(header.RootElement, "name") is { Length: > 0 } name) voice.Speaker = new Speaker(peer, name);
             voice.LastHeard = Environment.TickCount64;
@@ -278,14 +279,15 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender
     {
         public CallTracker Tracker { get; set; } = null!;
         public RadioName Radio { get; set; }
+        public string? RadioLabel { get; set; }
         public Speaker? Speaker { get; set; }
         public long LastHeard { get; set; }
         public bool Talking { get; set; }
 
         public RadioEvent Label(RadioEvent radioEvent) => radioEvent switch
         {
-            CallStarted started => started with { Radio = Radio, Speaker = Speaker },
-            CallEnded ended => ended with { Radio = Radio, Speaker = Speaker },
+            CallStarted started => started with { Radio = Radio, Speaker = Speaker, RadioLabel = RadioLabel },
+            CallEnded ended => ended with { Radio = Radio, Speaker = Speaker, RadioLabel = RadioLabel },
             _ => radioEvent,
         };
     }

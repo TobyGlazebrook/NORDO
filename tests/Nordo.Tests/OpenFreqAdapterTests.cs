@@ -78,6 +78,29 @@ public class OpenFreqAdapterTests
         await Assert.ThrowsAsync<InvalidDataException>(() => running);
     }
 
+    [Fact]
+    public async Task Names_the_frequency_when_there_are_no_cockpit_radios()
+    {
+        Assert.SkipWhen(EndToEndTests.Folder is null, "NORDO_MODELS is not set.");
+        var stereo = WavReader.ReadStereo48k(Path.Combine(AppContext.BaseDirectory, "calls.wav"));
+        var call = Enumerable.Range(0, 48000 * 6).Select(i => (short)Math.Clamp(stereo[i * 2] + stereo[i * 2 + 1], short.MinValue, short.MaxValue)).ToArray();
+
+        await using var openFreq = new FakeOpenFreq();
+        using var adapter = await ConnectAsync(openFreq, EndToEndTests.Models.Value.Vad);
+        var events = new ConcurrentQueue<RadioEvent>();
+        var running = Task.Run(() => adapter.Run(events.Enqueue, Ct), Ct);
+        // OpenFreq's two lobby channels, a VHF one and Guard.
+        foreach (var khz in new[] { 339_750, 1_234, 133_000, 243_000 })
+            for (var at = 0; at + 960 <= call.Length; at += 960) await openFreq.GciVoiceAsync($"{khz}", "Viper 2", khz, call.AsSpan(at, 960));
+        await Task.Delay(600, Ct);
+        await openFreq.DisposeAsync();
+        await running;
+
+        (RadioName, string?)[] expected = [(RadioName.Uhf, "339.750"), (RadioName.Unknown, "1.234"), (RadioName.Vhf, "133.000"), (RadioName.Guard, "243.000")];
+        Assert.Equal(expected.Order(), events.OfType<CallStarted>().Select(e => (e.Radio, e.RadioLabel)).Distinct().Order());
+        Assert.Equal(expected.Order(), events.OfType<CallEnded>().Select(e => (e.Radio, e.RadioLabel)).Distinct().Order());
+    }
+
     /// <summary>Two people talking over each other on one radio, which the stereo split can never separate.</summary>
     [Fact]
     public async Task Captions_overlapping_speakers_on_one_radio_by_name()

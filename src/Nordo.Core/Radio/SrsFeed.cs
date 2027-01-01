@@ -2,7 +2,6 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
@@ -124,8 +123,8 @@ internal sealed class SrsFeed : IDisposable
 
     private static (RadioName Band, string Label) Describe(int index, JsonElement radio, double mhz) =>
         index == 0 || Mode(radio) == Intercom ? (RadioName.Unknown, "INTERCOM")
-        : IsGuard(mhz) ? (RadioName.Guard, $"R{index} GUARD")
-        : (Band(mhz), $"R{index} {mhz.ToString("0.000", CultureInfo.InvariantCulture)}");
+        : RadioBand.IsGuard(mhz) ? (RadioName.Guard, $"R{index} GUARD")
+        : (RadioBand.Of(mhz), $"R{index} {RadioBand.Text(mhz)}");
 
     private static SrsSelected? Selected(JsonElement root, JsonElement info, JsonElement radios, bool older)
     {
@@ -140,15 +139,6 @@ internal sealed class SrsFeed : IDisposable
     }
 
     private static int Mode(JsonElement radio) => (int)Number(radio, "modulation", Disabled);
-
-    private static bool IsGuard(double mhz) => Math.Abs(mhz - 243) < 0.0005 || Math.Abs(mhz - 121.5) < 0.0005;
-
-    private static RadioName Band(double mhz) => mhz switch
-    {
-        >= 225 and < 400 => RadioName.Uhf,
-        >= 30 and < 225 => RadioName.Vhf,
-        _ => RadioName.Unknown,
-    };
 
     private static JsonElement? Find(JsonElement from, string name) => from.TryGetProperty(name, out var value) ? value : null;
     private static bool Flag(JsonElement from, string name) => Find(from, name) is { ValueKind: JsonValueKind.True };
