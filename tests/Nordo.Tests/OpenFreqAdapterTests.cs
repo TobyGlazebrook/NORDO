@@ -158,6 +158,15 @@ public class OpenFreqAdapterTests
 
         await using var openFreq = new FakeOpenFreq();
         using var adapter = await ConnectAsync(openFreq, models.Vad);
+        long now = 0;
+        adapter.Now = () => Interlocked.Read(ref now);
+        var (sent, received) = (0, 0);
+        adapter.VoiceHeard += (_, _, _) => Interlocked.Increment(ref received);
+        Task Say(string peer, string? name, ReadOnlySpan<short> audio)
+        {
+            sent++;
+            return openFreq.VoiceAsync(peer, name, "Radio1", audio);
+        }
         var captions = new ConcurrentQueue<Caption>();
         var folder = Directory.CreateTempSubdirectory("nordo-").FullName;
         using var recorder = new TestRecorder();
@@ -171,13 +180,15 @@ public class OpenFreqAdapterTests
             for (var at = 0; at + 960 <= left.Length; at += 960)
             {
                 // Like OpenFreq, send nothing while someone isn't transmitting.
-                if (left.AsSpan(at, 960).ContainsAnyExcept((short)0)) await openFreq.VoiceAsync("a", "Viper 2", "Radio1", left.AsSpan(at, 960));
-                if (right.AsSpan(at, 960).ContainsAnyExcept((short)0)) await openFreq.VoiceAsync("b", "Cowboy 1", "Radio1", right.AsSpan(at, 960));
+                if (left.AsSpan(at, 960).ContainsAnyExcept((short)0)) await Say("a", "Viper 2", left.AsSpan(at, 960));
+                if (right.AsSpan(at, 960).ContainsAnyExcept((short)0)) await Say("b", "Cowboy 1", right.AsSpan(at, 960));
             }
             // What OpenFreq plays over a lost packet has no name.
-            await openFreq.VoiceAsync("a", null, "Radio1", left.AsSpan(left.Length - 960));
-            await openFreq.VoiceAsync("b", null, "Radio1", right.AsSpan(right.Length - 960));
-            await Task.Delay(600, Ct); // Long enough for the silence after the calls to be noticed.
+            await Say("a", null, left.AsSpan(left.Length - 960));
+            await Say("b", null, right.AsSpan(right.Length - 960));
+            while (Volatile.Read(ref received) < sent) await Task.Delay(10, Ct);
+            Interlocked.Add(ref now, 1000); // Long enough for the silence after the calls to be noticed.
+            while (Volatile.Read(ref received) < sent + 2) await Task.Delay(10, Ct);
             await openFreq.DisposeAsync();
             await running;
         }

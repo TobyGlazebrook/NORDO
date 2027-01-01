@@ -84,6 +84,9 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender, IHeldSender
         }
     }
 
+    /// <summary>In milliseconds. A test that sends sound faster than it was spoken needs its own, or a slow machine looks like a pause.</summary>
+    internal Func<long> Now { get; set; } = () => Environment.TickCount64;
+
     public RadioCapabilities Capabilities =>
         RadioCapabilities.Captions | RadioCapabilities.RadioLabels | RadioCapabilities.SpeakerNames | RadioCapabilities.Replies;
 
@@ -180,7 +183,7 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender, IHeldSender
     }
 
     public bool IsBusy(RadioName radio) =>
-        _lastHeard.TryGetValue(radio, out var at) && Environment.TickCount64 - at < SilentAfter.TotalMilliseconds;
+        _lastHeard.TryGetValue(radio, out var at) && Now() - at < SilentAfter.TotalMilliseconds;
 
     public void Dispose() => _pipe.Dispose();
 
@@ -244,7 +247,7 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender, IHeldSender
         var peer = header.RootElement.GetProperty("peer").GetString() ?? "";
         var khz = header.RootElement.GetProperty("khz").GetInt32();
         var radio = ParseRadio(Text(header.RootElement, "radio"));
-        _lastHeard[radio] = Environment.TickCount64;
+        _lastHeard[radio] = Now();
         if (_vadModel is null) return;
         var mono = MemoryMarshal.Cast<byte, short>(payload.AsSpan(2 + headerLength));
 
@@ -260,7 +263,7 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender, IHeldSender
             (voice.Radio, voice.RadioLabel) = radio != RadioName.Unknown ? (radio, null) : (RadioBand.Of(khz / 1000.0), RadioBand.Text(khz / 1000.0));
             // Sound that OpenFreq made up to cover a lost packet has no name, so keep the one we know.
             if (Text(header.RootElement, "name") is { Length: > 0 } name) voice.Speaker = new Speaker(peer, name);
-            voice.LastHeard = Environment.TickCount64;
+            voice.LastHeard = Now();
             voice.Talking = true;
             Accept((peer, khz), voice, Stereo(mono));
         }
@@ -273,7 +276,7 @@ public sealed class OpenFreqAdapter : IRadioAdapter, IReplySender, IHeldSender
         {
             foreach (var (key, voice) in _voices.ToList())
             {
-                var quietFor = TimeSpan.FromMilliseconds(Environment.TickCount64 - voice.LastHeard);
+                var quietFor = TimeSpan.FromMilliseconds(Now() - voice.LastHeard);
                 if (voice.Talking && quietFor >= SilentAfter)
                 {
                     voice.Talking = false;
