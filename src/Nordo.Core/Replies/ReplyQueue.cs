@@ -46,7 +46,13 @@ public sealed class ReplyQueue(Func<string, short[]> speech, Func<IReplySender?>
     public async Task SendAsync(RadioName radio, FilledPhrase phrase, bool urgent)
     {
         var id = Interlocked.Increment(ref _lastId);
-        void Report(ReplyState state, string? problem = null) => onUpdate(new ReplyUpdate(id, radio, phrase.Shown, state, problem, sender()?.RadioLabel(radio)));
+        string? label = null;
+        void Report(ReplyState state, string? problem = null)
+        {
+            // Once it's on its way, the pilot may choose another radio, which isn't the one it went out on.
+            if (state is ReplyState.Waiting or ReplyState.Sending) label = sender()?.RadioLabel(radio) ?? label;
+            onUpdate(new ReplyUpdate(id, radio, phrase.Shown, state, problem, label));
+        }
 
         if (phrase.Missing.Count > 0)
         {

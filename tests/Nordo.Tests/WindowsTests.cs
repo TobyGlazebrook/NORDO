@@ -159,14 +159,11 @@ public class WindowsTests(ITestOutputHelper output)
         using var feed = SrsFeed.TryOpen(heard);
         Assert.NotNull(feed);
         using var srs = new FakeSrs(SrsFeed.Port);
-        using var reports = new Timer(_ =>
+        using var reports = FakeSrs.Repeat(() =>
         {
-            lock (srs)
-            {
-                srs.Transmitting = keyboard.GetCurrentKeyboardState().IsPressed(Key.F13);
-                srs.Send();
-            }
-        }, null, 0, 200);
+            srs.Transmitting = keyboard.GetCurrentKeyboardState().IsPressed(Key.F13);
+            srs.Send();
+        });
         await Until(() => heard.Now() is not null);
         using var keys = new GuardedKeys(WindowsKeys.Set, Program);
         var player = new FakeOutput(() => srs.Transmitting);
@@ -285,7 +282,7 @@ public class WindowsTests(ITestOutputHelper output)
     {
         using var srs = new FakeSrs(SrsFeed.Port);
         // On guard, so this can't be mistaken for the sample calls' own radios.
-        using var reports = new Timer(_ => srs.Send((2, true, Guid.Empty.ToString(), "Magic 1")), null, 0, 200);
+        using var reports = FakeSrs.Repeat(() => srs.Send((2, true, Guid.Empty.ToString(), "Magic 1")));
         await CaptionsPretendApp("SR-ClientRadio", new Settings { VoiceClient = VoiceClient.Srs },
             captions => Assert.All(captions, c => Assert.Equal((RadioName.Guard, "R2 GUARD", "Magic 1"), (c.Radio, c.RadioLabel, c.Speaker?.Name))));
     }

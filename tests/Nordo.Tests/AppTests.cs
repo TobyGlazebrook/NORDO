@@ -577,7 +577,7 @@ public sealed class AppTests : IDisposable
         Assert.Contains("pressed F13", cable.SrsKeyStatus);
         Assert.Equal(1, keys.Presses);
 
-        using var reports = new Timer(_ => srs.Send(), null, 0, 200);
+        using var reports = FakeSrs.Repeat(() => srs.Send());
         using var client = FakeIvc.Start(_folder, "SR-ClientRadio");
         await Until(() => app.Replies!.Connected);
         replies.Reload();

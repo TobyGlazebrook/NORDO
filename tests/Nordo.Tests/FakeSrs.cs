@@ -17,6 +17,24 @@ internal sealed class FakeSrs(int port, bool older = false) : IDisposable
     public int Selected { get; set; } = 1;
     public bool Transmitting { get; set; }
 
+    /// <summary>Reports five times a second, on a thread of its own because the real one doesn't share ours.</summary>
+    public static IDisposable Repeat(Action report)
+    {
+        var stop = new ManualResetEvent(false);
+        var thread = new Thread(() => { do report(); while (!stop.WaitOne(200)); }) { IsBackground = true };
+        thread.Start();
+        return new Repeating(stop, thread);
+    }
+
+    private sealed class Repeating(ManualResetEvent stop, Thread thread) : IDisposable
+    {
+        public void Dispose()
+        {
+            stop.Set();
+            thread.Join();
+        }
+    }
+
     /// <param name="receiving">Which radio, on guard or not, from whom. A null name is one the server hides.</param>
     public void Send(params (int Radio, bool Guard, string Id, string? Name)[] receiving) =>
         _socket.Send(Message(older, Selected, Transmitting, receiving), new IPEndPoint(IPAddress.Loopback, port));

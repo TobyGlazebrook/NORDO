@@ -116,6 +116,17 @@ public class ReplyTests
         Assert.Equal(100, updates.Count(u => u.State == ReplyState.Sent));
     }
 
+    [Theory]
+    [InlineData("R2 305.000")]
+    [InlineData(null)]
+    public async Task Names_the_radio_it_went_out_on_even_if_another_is_chosen_since(string? after)
+    {
+        var radio = new Sender { Label = "R1 251.000", LabelAfter = after };
+        var (queue, updates) = Queue(radio);
+        await queue.SendAsync(RadioName.Unknown, Text("one"), false);
+        Assert.Equal((ReplyState.Sent, "R1 251.000"), (updates.Last().State, updates.Last().RadioLabel));
+    }
+
     [Fact]
     public async Task Cancel_stops_the_reply_and_those_waiting_but_not_later_ones()
     {
@@ -198,9 +209,11 @@ public class ReplyTests
         public bool Refuse;
         public TimeSpan Length;
         public int MostAtOnce;
+        public string? Label, LabelAfter;
         public List<string> Sent { get; } = [];
 
         public bool IsBusy(RadioName radio) => Busy;
+        public string? RadioLabel(RadioName radio) => Label;
 
         public async Task<bool> SendAsync(RadioName radio, short[] audio, CancellationToken ct)
         {
@@ -208,6 +221,7 @@ public class ReplyTests
             try { await Task.Delay(Length, ct); }
             catch (OperationCanceledException) { return false; }
             finally { Interlocked.Decrement(ref _now); }
+            Label = LabelAfter;
             if (Refuse) return false;
             lock (Sent) Sent.Add(string.Concat(audio.Select(c => (char)c)));
             return true;

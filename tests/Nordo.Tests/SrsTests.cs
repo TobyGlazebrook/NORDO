@@ -236,7 +236,7 @@ public class SrsTests
     {
         private readonly SrsTransmissions _heard = new();
         private readonly bool _older;
-        private readonly Timer _reports;
+        private readonly IDisposable _reports;
         private int _selected = 1;
         private bool _talking;
 
@@ -244,7 +244,7 @@ public class SrsTests
         {
             _older = older;
             Report();
-            _reports = new Timer(_ => Report(), null, 200, 200);
+            _reports = FakeSrs.Repeat(Report);
             Sender = new PushToTalkSender(new SrsTransmitter(_heard, () => Key, () => InFront), () => this, this);
         }
 
