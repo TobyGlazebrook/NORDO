@@ -3,6 +3,8 @@ name: OpenFreq link
 on:
   push:
     paths: ['integrations/openfreq/**', '.github/workflows/openfreq.yml']
+  pull_request:
+    paths: ['integrations/openfreq/**', '.github/workflows/openfreq.yml']
   workflow_dispatch:
 
 permissions:

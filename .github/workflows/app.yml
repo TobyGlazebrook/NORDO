@@ -4,7 +4,9 @@ on:
   push:
     branches: ["**"]
     tags: ["v*"]
-    paths-ignore: ["spike/**", "spike-tests/**", "docs/**"]
+  # Never pull_request_target, which would run a stranger's code with write access.
+  # There's no path filter, because merging waits for these jobs and would wait forever if they never ran.
+  pull_request:
 
 permissions:
   contents: read
