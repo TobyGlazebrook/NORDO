@@ -5,6 +5,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Nordo.App.ViewModels"
              xmlns:bms="using:Nordo.Core.Bms"
+             xmlns:setup="using:Nordo.Core.Setup"
              xmlns:v="using:Nordo.App.Views"
              x:Class="Nordo.App.Views.WizardView"
              x:DataType="vm:WizardViewModel">
@@ -21,7 +22,7 @@
     <ScrollViewer>
       <Panel>
         <StackPanel Spacing="12" IsVisible="{Binding IsWelcome}">
-          <TextBlock Text="NordoBMS shows captions for the human radio calls in Falcon BMS, on top of the game." />
+          <TextBlock Text="NordoBMS shows captions for the human radio calls in Falcon BMS, on top of the game. It can also caption other voice apps, such as Discord." />
           <TextBlock Text="Setup takes about 10 minutes, most of it one 480 MB download. You won't need to hear anything: every test shows its result on screen." />
           <Border Classes="warning">
             <TextBlock Text="This is a trial release. Captions can be wrong, including bearings, altitudes and callsigns, and some calls may be missed. Don't rely on it alone." />
@@ -54,6 +55,21 @@
           <StackPanel Spacing="6" IsVisible="{Binding UseOpenFreq}" Margin="28,0,0,0">
             <TextBlock Text="OpenFreq's program name. Only change this if yours has been renamed." />
             <TextBox Text="{Binding OpenFreqProcess}" AutomationProperties.Name="OpenFreq process name" />
+          </StackPanel>
+          <RadioButton GroupName="client" IsChecked="{Binding UseOther}">
+            <StackPanel><TextBlock Text="Another voice app" FontWeight="SemiBold" /><TextBlock Text="For other games: Discord, TeamSpeak, SimpleRadio and others. Captions only. They can't show who is talking or which radio a call is on, and NordoBMS can't speak for you." /></StackPanel>
+          </RadioButton>
+          <StackPanel Spacing="8" IsVisible="{Binding UseOther}" Margin="28,0,0,0">
+            <TextBlock Text="Choose the app. If it isn't listed, start it and press Look again." />
+            <WrapPanel ItemSpacing="10" LineSpacing="10">
+              <ComboBox ItemsSource="{Binding Apps}" SelectedItem="{Binding SelectedApp}" PlaceholderText="Running apps" MinWidth="260" AutomationProperties.Name="Running apps">
+                <ComboBox.ItemTemplate><DataTemplate x:DataType="setup:VoiceApp"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+              </ComboBox>
+              <Button Content="Look again" Command="{Binding FindAppsCommand}" />
+            </WrapPanel>
+            <TextBlock Text="Or type its program name, as Task Manager shows it on the Details tab" />
+            <TextBox Text="{Binding OtherProcess}" PlaceholderText="Discord.exe" AutomationProperties.Name="Program name" />
+            <TextBlock Classes="note" Text="Everything the app plays is captioned, including videos and music with words. For a browser, that's every tab. You can choose a game with built-in voice chat, but its own characters are captioned too, and its noise makes captions unreliable." />
           </StackPanel>
           <TextBlock Classes="note" Text="You can change this later by running setup again." />
         </StackPanel>

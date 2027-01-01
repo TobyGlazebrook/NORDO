@@ -2,6 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using Nordo.Core.Captions;
 using Nordo.Core.Setup;
 using Xunit;
 
@@ -11,6 +12,32 @@ public sealed class SettingsTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory().FullName;
     private SettingsStore Store => new(Path.Combine(_folder, "settings.json"));
+
+    [Fact]
+    public void Another_voice_app_needs_a_name()
+    {
+        // Looking for a program with no name would find every program.
+        Assert.Equal(VoiceClient.Ivc, new Settings { VoiceClient = VoiceClient.Other }.Checked().VoiceClient);
+        Assert.Null(CaptionSession.FindProcess(""));
+        var chosen = new Settings { VoiceClient = VoiceClient.Other, OtherProcess = "ts3client_win64" }.Checked();
+        Assert.Equal(("ts3client_win64", "TeamSpeak 3"), (chosen.ProcessName, chosen.ClientName));
+    }
+
+    /// <summary>Discord is many processes with one name. Only the first includes the sound of the rest.</summary>
+    [Fact]
+    public async Task Listens_to_the_process_that_started_first()
+    {
+        var folder = Directory.CreateTempSubdirectory("nordo-").FullName;
+        using (var first = FakeIvc.Start(folder, "Fake Voices"))
+        {
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+            using var second = FakeIvc.Start(folder, "Fake Voices");
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+            using var third = FakeIvc.Start(folder, "Fake Voices");
+            Assert.Equal(first.Id, CaptionSession.FindProcess("Fake Voices"));
+        }
+        Directory.Delete(folder, true);
+    }
 
     [Fact]
     public void Saves_and_loads()

@@ -43,6 +43,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool ShowHome => Wizard is null;
 
+    /// <summary>False when listening to another voice app, which hides what only works with BMS.</summary>
+    public bool UsesBms => _app.Settings.UsesBms;
+
     [ObservableProperty]
     public partial string StatusTitle { get; set; } = "";
 
@@ -114,6 +117,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void FinishSetup()
     {
         Wizard = null;
+        OnPropertyChanged(nameof(UsesBms));
         Settings.Reload();
         Replies.Reload();
         if (!_app.IsRunning) _app.Start();
@@ -147,7 +151,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             SessionState.Listening => "Captions are on",
             SessionState.Loading => "Getting ready",
-            SessionState.WaitingForClient => "Waiting for your voice client",
+            SessionState.WaitingForClient => "Waiting for your voice app",
             SessionState.Failed => "Captions have stopped",
             _ => "Captions are off",
         };

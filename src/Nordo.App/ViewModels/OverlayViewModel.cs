@@ -79,6 +79,10 @@ public sealed partial class OverlayViewModel : ObservableObject
     [ObservableProperty]
     public partial OverlaySettings Settings { get; set; }
 
+    /// <summary>Whether to label each caption with its radio. Other voice apps don't have them.</summary>
+    [ObservableProperty]
+    public partial bool ShowRadios { get; set; } = true;
+
     /// <summary>While true the overlay can be dragged, shows a frame and doesn't let clicks through.</summary>
     [ObservableProperty]
     public partial bool IsMoving { get; set; }

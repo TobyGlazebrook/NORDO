@@ -29,9 +29,9 @@
   const arrows = { up: "↑", right: "→", down: "↓", left: "←" };
   const part = (type, text, kind) => Object.assign(document.createElement(type), { textContent: text, className: kind || "" });
 
-  function line(call) {
+  function line(call, showRadio) {
     const shown = part("p", "");
-    shown.append(part("b", names[call.radio], call.radio));
+    if (showRadio) shown.append(part("b", names[call.radio], call.radio));
     if (call.speaker) shown.append(part("b", call.speaker + ":", "speaker" + call.speakerColour % 4));
     if (call.state === "receiving") shown.append(part("span", "● receiving…", call.radio));
     else if (call.state === "notUnderstood") shown.append(part("i", "(call not understood)", "quiet"));
@@ -51,7 +51,7 @@
     catch { text = "closed"; now = { lines: [], replies: [], notice: "NordoBMS isn't running." }; }
     if (text !== last) {
       last = text;
-      lines.replaceChildren(...now.lines.map(line));
+      lines.replaceChildren(...now.lines.map(call => line(call, now.showRadios)));
       replies.replaceChildren(...now.replies.map(reply => part("p", reply)));
       recording.hidden = !now.isRecording;
       notice.textContent = now.notice || "";

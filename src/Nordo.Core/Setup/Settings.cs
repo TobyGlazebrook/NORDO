@@ -9,7 +9,7 @@ using Nordo.Core.Replies;
 
 namespace Nordo.Core.Setup;
 
-public enum VoiceClient { Ivc, OpenFreq }
+public enum VoiceClient { Ivc, OpenFreq, Other }
 
 public sealed record OverlaySettings
 {
@@ -37,6 +37,8 @@ public sealed record Settings
     public string? BmsFolder { get; init; }
     public VoiceClient VoiceClient { get; init; } = VoiceClient.Ivc;
     public string OpenFreqProcess { get; init; } = OpenFreqSettings.ProcessName;
+    /// <summary>The program to listen to when the voice client is <see cref="VoiceClient.Other"/>.</summary>
+    public string OtherProcess { get; init; } = "";
     /// <summary>The "offset" line Nordo replaced in IVC's settings. Empty if there wasn't one; null if nothing was changed.</summary>
     public string? IvcOriginalOffset { get; init; }
     /// <summary>The microphone Nordo chose in IVC, or null if nothing was changed.</summary>
@@ -55,12 +57,34 @@ public sealed record Settings
     public OverlaySettings Overlay { get; init; } = new();
     public ReplySettings Replies { get; init; } = new();
 
-    public string ProcessName => VoiceClient == VoiceClient.Ivc ? "IVC Client" : OpenFreqProcess;
+    public string ProcessName => VoiceClient switch
+    {
+        VoiceClient.Ivc => "IVC Client",
+        VoiceClient.OpenFreq => OpenFreqProcess,
+        _ => OtherProcess,
+    };
+
+    /// <summary>What to call the voice client on screen.</summary>
+    [JsonIgnore]
+    public string ClientName => VoiceApp.For(ProcessName).Name;
+
+    /// <summary>False for other voice apps, which have no briefing, radios or transmit key that NordoBMS knows about.</summary>
+    [JsonIgnore]
+    public bool UsesBms => VoiceClient != VoiceClient.Other;
+
+    [JsonIgnore]
+    public bool BriefingInUse => UsesBms && UseBriefing;
+
+    [JsonIgnore]
+    public bool RepliesInUse => UsesBms && Replies.Enabled;
 
     /// <summary>Brings hand-edited values back into a usable range.</summary>
     public Settings Checked() => this with
     {
         Version = CurrentVersion,
+        // With no name there's nothing to listen to.
+        VoiceClient = VoiceClient == VoiceClient.Other && string.IsNullOrWhiteSpace(OtherProcess) ? VoiceClient.Ivc : VoiceClient,
+        OtherProcess = OtherProcess ?? "",
         // Version 0.1.0 guessed the name wrongly.
         OpenFreqProcess = OpenFreqProcess == "OpenFreq" ? OpenFreqSettings.ProcessName : OpenFreqProcess,
         Threads = Math.Clamp(Threads, 1, 8),

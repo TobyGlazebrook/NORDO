@@ -32,20 +32,28 @@
               </StackPanel>
             </Border>
 
-            <Border Background="#18808080" CornerRadius="6" Padding="14,10">
+            <Border Background="#18808080" CornerRadius="6" Padding="14,10" IsVisible="{Binding UsesBms}">
               <StackPanel Spacing="4">
                 <TextBlock Text="{Binding BriefingTitle}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
                 <TextBlock Text="{Binding BriefingDetail}" />
               </StackPanel>
             </Border>
 
+            <StackPanel Spacing="14" IsVisible="{Binding UsesBms}">
             <TextBlock Classes="heading" Text="Before you fly" />
             <TextBlock Text="1. Press Print on the BMS briefing screen for each new mission. The box above shows when it has worked." />
             <TextBlock Text="2. Run BMS in a window or borderless. Captions can't appear over exclusive full screen." />
             <TextBlock Text="3. Keep both radios switched on and turned up in the cockpit. NordoBMS captions what your voice client plays." />
+            </StackPanel>
+            <StackPanel Spacing="14" IsVisible="{Binding !UsesBms}">
+              <TextBlock Classes="heading" Text="Before you play" />
+              <TextBlock Text="1. Run your game in a window or borderless. Captions can't appear over exclusive full screen." />
+              <TextBlock Text="2. Keep the voice app turned up and not muted. NordoBMS captions what it plays, including any videos or music with words." />
+              <TextBlock Text="3. Captions can't show who is talking. When people talk over each other, expect mistakes." />
+            </StackPanel>
 
             <TextBlock Classes="heading" Text="This is a trial" />
-            <TextBlock Text="Captions can be wrong, including bearings, altitudes and callsigns, and some calls may be missed. NordoBMS can't tell you which words it isn't sure of. Don't rely on it alone for anything that matters to the flight." />
+            <TextBlock Text="Captions can be wrong, including bearings, altitudes and callsigns, and some calls may be missed. NordoBMS can't tell you which words it isn't sure of. Don't rely on it alone for anything that matters." />
             <TextBlock Text="Nothing you hear or say is sent anywhere. Audio is captioned on this PC and then discarded, unless you record a test from the Help tab." />
           </StackPanel>
         </ScrollViewer>
@@ -63,9 +71,9 @@
             <v:LabelledSlider Label="Most captions at once" Value="{Binding MaxLines}" Minimum="1" Maximum="12" />
 
             <TextBlock Classes="heading" Text="Callsigns" />
-            <CheckBox IsChecked="{Binding UseBriefing}" Content="Use the callsigns in my printed BMS briefing" />
+            <CheckBox IsVisible="{Binding UsesBms}" IsChecked="{Binding UseBriefing}" Content="Use the callsigns in my printed BMS briefing" />
             <TextBlock Text="Your callsign" />
-            <TextBox Text="{Binding OwnCallsign}" PlaceholderText="Leave empty to use the briefing" AutomationProperties.Name="Your callsign" />
+            <TextBox Text="{Binding OwnCallsign}" PlaceholderText="{Binding OwnCallsignHint}" AutomationProperties.Name="Your callsign" />
             <TextBlock Text="Other callsigns to listen for, one per line" />
             <TextBlock Classes="note" Text="Only add ones you expect to hear. Every extra name is another chance to be wrong." />
             <TextBox Text="{Binding Callsigns}" AcceptsReturn="True" Height="90" AutomationProperties.Name="Other callsigns" />
@@ -76,7 +84,7 @@
 
             <TextBlock Classes="heading" Text="Performance" />
             <CheckBox IsChecked="{Binding ShowPartial}" Content="Show words while someone is still talking" />
-            <TextBlock Classes="note" Text="Turn this off if BMS stutters during radio calls. Captions then appear when each call ends." />
+            <TextBlock Classes="note" Text="Turn this off if your game stutters during radio calls. Captions then appear when each call ends." />
             <v:LabelledSlider Label="Processor threads" Value="{Binding Threads}" Minimum="1" Maximum="8" />
 
             <TextBlock Classes="heading" Text="Virtual reality" />
@@ -93,7 +101,7 @@
         </ScrollViewer>
       </TabItem>
 
-      <TabItem Header="Replies">
+      <TabItem Header="Replies" IsVisible="{Binding UsesBms}">
         <v:RepliesView DataContext="{Binding Replies}" />
       </TabItem>
 
@@ -104,6 +112,7 @@
             <TextBlock Text="Run setup again from the Captions tab. Its last step tests everything and shows what failed." />
             <TextBlock Text="Everything says RADIO? IVC is playing both radios in both ears. Run setup again, then restart IVC." />
             <TextBlock Text="No captions in the mission? Check the radio is switched on and turned up in the cockpit, and that BMS isn't in exclusive full screen." />
+            <TextBlock Text="Using another voice app with no captions? Check that the right app is chosen in setup, and that it isn't muted in the Windows volume mixer." />
             <TextBlock Classes="heading" Text="Report a problem" />
             <TextBlock Text="Save a diagnostics file and attach it to your report. It holds your settings and a log of faults. It never holds audio, captions or callsigns." />
             <WrapPanel ItemSpacing="10" LineSpacing="10">

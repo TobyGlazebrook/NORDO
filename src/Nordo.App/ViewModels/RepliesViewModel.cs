@@ -273,7 +273,7 @@ public sealed partial class RepliesViewModel : ObservableObject
     private void RefreshStatus()
     {
         var direct = _app.Replies?.Sender is OpenFreqAdapter;
-        var client = _app.Settings.VoiceClient == VoiceClient.Ivc ? "IVC" : "OpenFreq";
+        var client = _app.Settings.VoiceClient == VoiceClient.Ivc ? "IVC" : "OpenFreq"; // Not shown for other apps.
         NeedsCable = !direct;
         Status = true switch
         {

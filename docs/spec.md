@@ -147,6 +147,8 @@ flowchart TD
   R --> I
 ```
 
+The generic adapter also captions any other voice app the user picks, such as Discord, for other games. That gives captions only: there are no radio labels, speakers, briefing or spoken replies, and setup skips those steps. Apps that run as several processes with one name are captured from the one that started first, which includes the rest. Voice chat built into a game can be chosen too, but the game's own sound comes with it.
+
 The generic adapter works with either client, so both are supported from the first release. The OpenFreq adapter adds what that client can offer on top.
 
 ### Adapter capabilities

@@ -28,7 +28,7 @@ public sealed record SessionStatus(SessionState State, string Message, string? W
 public sealed class CaptionSession(Settings settings, ModelStore models, Log log, bool captions = true,
     Func<Func<RadioName, bool>, IReplySender>? throughBms = null, BmsMemory? memory = null, TestRecorder? recorder = null)
 {
-    public const string StoppedMessage = "Turn them on before you fly. NordoBMS then waits for your voice client and starts by itself.";
+    public const string StoppedMessage = "Turn them on before you start playing. NordoBMS then waits for your voice app and starts by itself.";
     private static readonly TimeSpan RadiosEvery = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan OpenFreqStartup = TimeSpan.FromSeconds(10);
@@ -51,7 +51,7 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         {
             try
             {
-                Report(SessionState.WaitingForClient, $"Waiting for {settings.ProcessName} to start.");
+                Report(SessionState.WaitingForClient, $"Waiting for {settings.ClientName} to start.");
                 var process = await WaitForClientAsync(ct);
                 await Task.Run(() => Listen(process, ct), CancellationToken.None);
             }
@@ -86,7 +86,7 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         }
         Report(SessionState.Loading, "Loading the speech model.");
         var briefingTime = BriefingTime(); // Before reading it, so a change during the read is noticed.
-        var briefing = BriefingStatus.Check(settings.BmsFolder, settings.UseBriefing, null, DateTime.Now).Briefing;
+        var briefing = BriefingStatus.Check(settings.BmsFolder, settings.BriefingInUse, null, DateTime.Now).Briefing;
 
         var (adapter, layout, layoutProblem) = CreateAdapter(processId, ct);
         using var closing = adapter;
@@ -94,7 +94,7 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         _ = pipeline.Completion.ContinueWith(_ => Cancel(stop), TaskScheduler.Default);
         _ = Task.Run(() => WatchAsync(processId, briefingTime, stop), CancellationToken.None);
 
-        Report(SessionState.Listening, $"Listening to {settings.ProcessName}.", layoutProblem);
+        Report(SessionState.Listening, $"Listening to {settings.ClientName}.", layoutProblem);
         var last = layoutProblem;
         var recorded = new Dictionary<RadioName, CockpitRadio>();
         void Check(IReadOnlyList<CockpitRadio> radios)
@@ -109,15 +109,15 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
             var problem = CockpitRadio.Problem(radios) ?? layoutProblem;
             if (problem == last) return;
             last = problem;
-            Report(SessionState.Listening, $"Listening to {settings.ProcessName}.", problem);
+            Report(SessionState.Listening, $"Listening to {settings.ClientName}.", problem);
         }
-        // The modified OpenFreq says which radios are on. For anything else, ask BMS.
+        // The modified OpenFreq says which radios are on. For ordinary clients, ask BMS.
         if (adapter is OpenFreqAdapter openFreq)
         {
             openFreq.RadiosChanged += Check;
             if (recorder is not null) openFreq.VoiceHeard += recorder.AddAudio;
         }
-        else _ = Task.Run(() => WatchRadiosAsync(Check, stop), CancellationToken.None);
+        else if (settings.UsesBms) _ = Task.Run(() => WatchRadiosAsync(Check, stop), CancellationToken.None);
         log.Write($"Listening to {settings.ProcessName}. Adapter: {adapter.GetType().Name}. Radio labels: {adapter.Capabilities.HasFlag(RadioCapabilities.RadioLabels)}. Briefing: {briefing is not null}.");
 
         var talking = new ConcurrentDictionary<long, RadioName>();
@@ -156,7 +156,7 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         finally { ReplySenderChanged?.Invoke(null); }
     }
 
-    private IReplySender? Sender(Func<RadioName, bool> busy) => settings.Replies.Enabled ? throughBms?.Invoke(busy) : null;
+    private IReplySender? Sender(Func<RadioName, bool> busy) => settings.RepliesInUse ? throughBms?.Invoke(busy) : null;
 
     private async Task WatchRadiosAsync(Action<IReadOnlyList<CockpitRadio>> check, CancellationTokenSource stop)
     {
@@ -204,7 +204,8 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
             return (layout, layout.Separated ? null
                 : "Captions can't show which radio a call came from. In OpenFreq's settings, move Radio 1 Pan fully left and Radio 2 Pan fully right. Then turn captions off and on here.");
         }
-        if (Bms is not { } bms) return (StereoLayout.Mixed, null);
+        // Other apps only move voices around for effect, if at all.
+        if (!settings.UsesBms || Bms is not { } bms) return (StereoLayout.Mixed, null);
 
         return ChooseLayout(IvcSettings.ReadLayout(bms.IvcSettingsFile), File.GetLastWriteTimeUtc(bms.IvcSettingsFile), StartTime(processId));
     }
@@ -269,24 +270,37 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
     {
         try
         {
-            using var process = Process.GetProcessById(processId);
-            while (!process.HasExited && BriefingTime() == briefingTime) await Task.Delay(LookEvery, stop.Token);
+            while (IsRunning(processId) && BriefingTime() == briefingTime) await Task.Delay(LookEvery, stop.Token);
         }
-        catch (OperationCanceledException) { return; }
-        catch (ObjectDisposedException) { return; }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException) { return; }
         Cancel(stop);
     }
 
     private DateTime? BriefingTime() =>
-        settings.UseBriefing && Bms is { } bms && File.Exists(bms.BriefingFile) ? File.GetLastWriteTimeUtc(bms.BriefingFile) : null;
+        settings.BriefingInUse && Bms is { } bms && File.Exists(bms.BriefingFile) ? File.GetLastWriteTimeUtc(bms.BriefingFile) : null;
 
+    /// <summary>Some programs, such as those run as administrator, don't let others watch for them closing. They can still be looked up.</summary>
+    private static bool IsRunning(int processId)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            return true;
+        }
+        catch (ArgumentException) { return false; }
+    }
+
+    /// <summary>
+    /// Discord and browsers run as many processes with one name, and sound can come from any of them. The first to
+    /// start is the one that started the rest, and capturing it includes them.
+    /// </summary>
     public static int? FindProcess(string name)
     {
+        if (name.Length == 0) return null; // Otherwise this would match every program.
         var found = Process.GetProcessesByName(name);
         try
         {
-            return found.Length == 0 ? null : found[0].Id;
+            return found.Length == 0 ? null : found.MinBy(p => StartTime(p.Id) ?? DateTime.MaxValue)!.Id;
         }
         finally
         {

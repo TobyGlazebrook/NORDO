@@ -67,14 +67,15 @@ public sealed class AppTests : IDisposable
         Picture(window, "1-welcome");
 
         wizard.NextCommand.Execute(null);
+        Assert.Equal(WizardStep.VoiceClient, wizard.Step);
+        Picture(window, "2-voice-client");
+
+        wizard.NextCommand.Execute(null);
         wizard.UseFolder(_folder);
         Assert.NotNull(wizard.FindProblem);
         wizard.UseFolder(folder);
         Assert.Null(wizard.FindProblem);
-        Picture(window, "2-find-bms");
-
-        wizard.NextCommand.Execute(null);
-        Picture(window, "3-voice-client");
+        Picture(window, "3-find-bms");
 
         wizard.NextCommand.Execute(null);
         Assert.Equal(WizardStep.PrepareIvc, wizard.Step);
@@ -126,7 +127,68 @@ public sealed class AppTests : IDisposable
         wizard.UseOpenFreq = true;
         wizard.Step = WizardStep.VoiceClient;
         wizard.NextCommand.Execute(null);
+        Assert.Equal(WizardStep.FindBms, wizard.Step);
+        wizard.NextCommand.Execute(null);
         Assert.Equal(WizardStep.SpeechModel, wizard.Step);
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task Another_voice_app_skips_everything_about_BMS() => Session.Dispatch(() =>
+    {
+        var app = Create();
+        app.Update(s => s with { Replies = s.Replies with { Enabled = true } });
+        var main = new MainViewModel(app);
+        var window = new MainWindow(app) { DataContext = main };
+        window.Show();
+        var finished = false;
+        IReadOnlyList<VoiceApp> running = [];
+        var wizard = new WizardViewModel(app, () => finished = true, () => running) { ModelReady = true };
+        main.Wizard = wizard;
+        wizard.NextCommand.Execute(null);
+        wizard.UseOther = true;
+        Assert.False(wizard.UseIvc);
+        // Nothing to listen to yet.
+        Assert.False(wizard.NextCommand.CanExecute(null));
+        wizard.OtherProcess = " .exe ";
+        Assert.False(wizard.NextCommand.CanExecute(null));
+        running = [VoiceApp.For("discord"), new VoiceApp("SomeGame", "SomeGame")];
+        wizard.FindAppsCommand.Execute(null);
+        wizard.SelectedApp = running[0];
+        Assert.Equal("Discord", wizard.OtherProcess);
+        Picture(window, "17-another-voice-app");
+
+        var steps = new List<WizardStep>();
+        while (!finished)
+        {
+            wizard.NextCommand.Execute(null);
+            if (!finished) steps.Add(wizard.Step);
+        }
+        Assert.Equal([WizardStep.SpeechModel, WizardStep.Overlay, WizardStep.Test], steps);
+        Assert.Equal(("Discord", "Discord"), (app.Settings.ProcessName, app.Settings.ClientName));
+        // Kept for going back to BMS, but not used.
+        Assert.True(app.Settings.Replies.Enabled);
+        Assert.False(app.Settings.RepliesInUse || app.Settings.BriefingInUse || app.Overlay.ShowRadios);
+
+        var home = new MainWindow(app) { DataContext = new MainViewModel(app) };
+        home.Show();
+        Picture(home, "19-another-voice-app-home");
+        home.Close();
+        window.Close();
+        var overlay = new OverlayWindow(app);
+        overlay.Show();
+        app.Overlay.Show(new Caption(1, RadioName.Unknown, CaptionState.Receiving, []));
+        app.Overlay.Show(new Caption(1, RadioName.Unknown, CaptionState.Final, new WordMarker(null, []).Mark("I'm pushing left, cover me.")));
+        app.Overlay.Show(new Caption(2, RadioName.Unknown, CaptionState.Receiving, []));
+        Picture(overlay, "20-another-voice-app-overlay");
+        overlay.Close();
+
+        // Running setup again shows the same choice, even while the app is closed.
+        running = [];
+        var again = new WizardViewModel(app, () => { }, () => running);
+        again.NextCommand.Execute(null);
+        Assert.True(again.UseOther);
+        Assert.Equal("Discord", again.OtherProcess);
+        Assert.True(again.NextCommand.CanExecute(null));
     }, TestContext.Current.CancellationToken);
 
     [Fact]
