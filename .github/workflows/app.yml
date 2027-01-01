@@ -26,7 +26,8 @@ jobs:
         with:
           path: models
           key: models-parakeet-v2-int8
-      - run: dotnet test tests/Nordo.Tests -c Release
+      # Names the test if one hangs.
+      - run: dotnet test tests/Nordo.Tests -c Release --blame-hang-timeout 3m --blame-hang-dump-type none --logger "console;verbosity=detailed"
         env:
           NORDO_MODELS: ${{ github.workspace }}/models
 

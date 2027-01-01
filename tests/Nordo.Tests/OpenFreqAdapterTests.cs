@@ -70,8 +70,10 @@ public class OpenFreqAdapterTests
     {
         await using var openFreq = new FakeOpenFreq();
         using var adapter = await ConnectAsync(openFreq);
+        // Windows holds up a write until someone reads it.
+        var running = Task.Run(() => adapter.Run(_ => { }, Ct), Ct);
         await openFreq.StatusAsync(version: 2);
-        Assert.Throws<InvalidDataException>(() => adapter.Run(_ => { }, Ct));
+        await Assert.ThrowsAsync<InvalidDataException>(() => running);
     }
 
     /// <summary>Two people talking over each other on one radio, which the stereo split can never separate.</summary>
