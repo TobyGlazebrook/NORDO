@@ -22,11 +22,15 @@ public sealed record ReplySettings
     /// <summary>The virtual audio cable to play into. Null to look for one.</summary>
     public string? Cable { get; init; }
 
+    /// <summary>SimpleRadio's transmit key, as a DirectInput key code. Null until the pilot says which it is.</summary>
+    public int? SrsKey { get; init; }
+
     public ReplySettings Checked() => this with
     {
         Phrases = (Phrases ?? PhraseSet.Starter).Checked(),
         Binds = (Binds ?? []).Where(b => b?.Button?.Id is { Length: > 0 } && (b.Action is not null || b.Phrase is not null)).DistinctBy(b => b.Button.Id).ToList(),
         Speed = Math.Clamp(Speed, -10, 10),
+        SrsKey = SrsKey is > 0 and <= 0xFF ? SrsKey : null,
     };
 
     /// <summary>Gives the button this job. It stops doing anything else, and the job's old button stops doing it.</summary>

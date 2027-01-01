@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using Nordo.Core.Bms;
 using Nordo.Core.Radio;
 using Nordo.Core.Replies;
+using Nordo.Core.Setup;
 
 namespace Nordo.App;
 
@@ -31,7 +32,7 @@ public sealed class ReplyService : IDisposable
         _memory = memory ?? BmsMemory.Windows;
         _speech = new SpeechCache(voice);
         _menu = new ReplyMenu(() => app.Settings.Replies.Phrases, Value);
-        _menu.Changed += view => app.Overlay.Menu = view;
+        _menu.Changed += view => app.Overlay.Menu = view is null ? null : view with { Radio = On(view.Radio), RadioLabel = _sender?.RadioLabel(On(view.Radio)) };
         _menu.Chosen += request => Send(request.Radio, request.Text, request.Urgent, request.Picked);
         _queue = new ReplyQueue(text => _speech.Get(text), () => _sender, update =>
         {
@@ -89,13 +90,19 @@ public sealed class ReplyService : IDisposable
         }
         // Stopping what's being said matters more than going back in the menu.
         else if (bind.Action == ReplyAction.Cancel && _queue.IsBusy) _queue.Cancel();
-        else if (bind.Action is { } action) _menu.Press(action);
+        // A second menu button, left from using BMS, does the same as the first.
+        else if (bind.Action is { } action) _menu.Press(UsesSrs && action == ReplyAction.MenuVhf ? ReplyAction.MenuUhf : action);
     }
 
     public void Send(RadioName radio, string text, bool urgent, IReadOnlyDictionary<string, string>? picked = null) =>
-        _ = _queue.SendAsync(radio, PhraseText.Fill(text, name => picked?.GetValueOrDefault(name) ?? Value(name)), urgent);
+        _ = _queue.SendAsync(On(radio), PhraseText.Fill(text, name => picked?.GetValueOrDefault(name) ?? Value(name)), urgent);
 
     public void Cancel() => _queue.Cancel();
+
+    private bool UsesSrs => _app.Settings.VoiceClient == VoiceClient.Srs;
+
+    /// <summary>SimpleRadio talks on whichever radio is selected there.</summary>
+    private RadioName On(RadioName radio) => UsesSrs ? RadioName.Unknown : radio;
 
     /// <summary>Called about once a second.</summary>
     public void Tick() => _menu.Tick();

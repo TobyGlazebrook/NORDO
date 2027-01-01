@@ -23,6 +23,8 @@ internal sealed class SrsAdapter(IAudioSource source, string vadModel, SrsTransm
 
     private readonly GenericAdapter _sound = new(source, vadModel, StereoLayout.Mixed);
 
+    public SrsTransmissions Heard => heard;
+
     public RadioCapabilities Capabilities =>
         RadioCapabilities.Captions | (ownedFeed is null ? 0 : RadioCapabilities.RadioLabels | RadioCapabilities.SpeakerNames);
 

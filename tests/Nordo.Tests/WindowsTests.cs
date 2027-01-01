@@ -116,7 +116,7 @@ public class WindowsTests(ITestOutputHelper output)
 
         using var keys = new GuardedKeys(WindowsKeys.Set, Program);
         var player = new FakeOutput(() => held);
-        var sender = new PushToTalkSender(BmsMemory.Windows, () => player, keys, () => true, _ => false);
+        var sender = new PushToTalkSender(new BmsTransmitter(BmsMemory.Windows, () => true, _ => false), () => player, keys);
         Assert.Equal(keyFile, BmsMemory.Windows.KeyFile());
         Assert.True(await sender.SendAsync(RadioName.Uhf, new short[48_000], Stop));
         Assert.True(player.HeldThroughout);
@@ -131,6 +131,46 @@ public class WindowsTests(ITestOutputHelper output)
         await Until(() => !held);
         await stop.CancelAsync();
         await game;
+    }
+
+    /// <summary>SimpleRadio reads the keyboard through DirectInput too, from behind DCS.</summary>
+    [Fact]
+    public async Task Holds_the_key_that_SimpleRadio_would_see()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
+        if (!OperatingSystem.IsWindows()) return; // For the compiler.
+        // As Windows numbers them, and as DirectInput does.
+        foreach (var (windows, expected) in new[]
+        {
+            (0x7C, Key.F13), (0x41, Key.A), (0x24, Key.Home), (0x21, Key.PageUp), (0x22, Key.PageDown), (0x23, Key.End), (0x2D, Key.Insert), (0x2E, Key.Delete),
+            (0x25, Key.Left), (0x26, Key.Up), (0x27, Key.Right), (0x28, Key.Down), (0xA0, Key.LeftShift), (0xA1, Key.RightShift), (0xA2, Key.LeftControl),
+            (0xA3, Key.RightControl), (0xA4, Key.LeftAlt), (0xA5, Key.RightAlt), (0x61, Key.NumberPad1), (0x6A, Key.Multiply), (0x6F, Key.Divide), (0x20, Key.Space),
+        })
+            Assert.Equal((expected, (int)expected), (expected, WindowsKeys.For(new Button($"key:{windows}", ""))?.Code));
+        Assert.Null(WindowsKeys.For(new Button("key:44", "Print Screen")));
+        Assert.Null(WindowsKeys.For(new Button("pad:1:1", "")));
+
+        using var input = DInput.DirectInput8Create();
+        using var keyboard = input.CreateDevice(PredefinedDevice.SysKeyboard);
+        keyboard.SetDataFormat<RawKeyboardState>();
+        keyboard.SetCooperativeLevel(GetDesktopWindow(), CooperativeLevel.Background | CooperativeLevel.NonExclusive);
+        keyboard.Acquire();
+        var heard = new SrsTransmissions();
+        using var feed = SrsFeed.TryOpen(heard);
+        Assert.NotNull(feed);
+        using var srs = new FakeSrs(SrsFeed.Port);
+        using var reports = FakeSrs.Repeat(() =>
+        {
+            srs.Transmitting = keyboard.GetCurrentKeyboardState().IsPressed(Key.F13);
+            srs.Send();
+        });
+        await Until(() => heard.Now() is not null);
+        using var keys = new GuardedKeys(WindowsKeys.Set, Program);
+        var player = new FakeOutput(() => srs.Transmitting);
+        var sender = new PushToTalkSender(new SrsTransmitter(heard, () => CableService.SpareKey, () => true), () => player, keys);
+        Assert.True(await sender.SendAsync(RadioName.Unknown, new short[48_000], Stop));
+        Assert.True(player.HeldThroughout);
+        Assert.False(heard.Now()!.Selected!.Transmitting);
     }
 
     [Fact]
@@ -242,7 +282,7 @@ public class WindowsTests(ITestOutputHelper output)
     {
         using var srs = new FakeSrs(SrsFeed.Port);
         // On guard, so this can't be mistaken for the sample calls' own radios.
-        using var reports = new Timer(_ => srs.Send((2, true, Guid.Empty.ToString(), "Magic 1")), null, 0, 200);
+        using var reports = FakeSrs.Repeat(() => srs.Send((2, true, Guid.Empty.ToString(), "Magic 1")));
         await CaptionsPretendApp("SR-ClientRadio", new Settings { VoiceClient = VoiceClient.Srs },
             captions => Assert.All(captions, c => Assert.Equal((RadioName.Guard, "R2 GUARD", "Magic 1"), (c.Radio, c.RadioLabel, c.Speaker?.Name))));
     }

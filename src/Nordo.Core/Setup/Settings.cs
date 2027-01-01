@@ -84,7 +84,11 @@ public sealed record Settings
     public bool BriefingInUse => UsesBms && UseBriefing;
 
     [JsonIgnore]
-    public bool RepliesInUse => UsesBms && Replies.Enabled;
+    public bool RepliesInUse => CanReply && Replies.Enabled;
+
+    /// <summary>Whether NordoBMS can press this voice client's transmit key, or send to it directly.</summary>
+    [JsonIgnore]
+    public bool CanReply => UsesBms || VoiceClient == VoiceClient.Srs;
 
     /// <summary>Brings hand-edited values back into a usable range.</summary>
     public Settings Checked() => this with

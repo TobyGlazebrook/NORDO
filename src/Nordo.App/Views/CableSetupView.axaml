@@ -7,7 +7,7 @@
              x:Class="Nordo.App.Views.CableSetupView"
              x:DataType="vm:CableSetupViewModel">
   <StackPanel Spacing="10">
-    <TextBlock Text="NordoBMS talks by holding BMS's own transmit key and playing the reply into a virtual audio cable, which your voice client uses as its microphone." />
+    <TextBlock Text="NordoBMS talks by holding the transmit key and playing the reply into a virtual audio cable, which your voice client uses as its microphone." />
 
     <TextBlock Classes="heading" Text="1. The cable" />
     <TextBlock Text="{Binding CableStatus}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
@@ -31,10 +31,23 @@
       <TextBlock Text="{Binding IvcMessage}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
     </StackPanel>
     <TextBlock Text="{Binding OpenFreqAdvice}" IsVisible="{Binding IsOpenFreq}" />
+    <TextBlock Text="{Binding SrsAdvice}" IsVisible="{Binding IsSrs}" />
     <TextBlock Classes="note" Text="If you also talk, open your microphone's properties in Windows' sound control panel. Under Listen, turn on Listen to this device and choose the cable." />
 
-    <TextBlock Classes="heading" Text="3. BMS's transmit keys" />
-    <TextBlock Text="{Binding KeyStatus}" AutomationProperties.LiveSetting="Polite" />
-    <TextBlock Classes="note" Text="These come from the key file that BMS is using. BMS must be the window in front when you reply." />
+    <StackPanel Spacing="10" IsVisible="{Binding IsBms}">
+      <TextBlock Classes="heading" Text="3. BMS's transmit keys" />
+      <TextBlock Text="{Binding KeyStatus}" AutomationProperties.LiveSetting="Polite" />
+      <TextBlock Classes="note" Text="These come from the key file that BMS is using. BMS must be the window in front when you reply." />
+    </StackPanel>
+    <StackPanel Spacing="10" IsVisible="{Binding IsSrs}">
+      <TextBlock Classes="heading" Text="3. SimpleRadio's transmit key" />
+      <TextBlock Text="SimpleRadio needs a keyboard key for Push To Talk. F13 is a good choice, because it isn't on most keyboards. NordoBMS can press it while SimpleRadio is waiting for a key." />
+      <WrapPanel ItemSpacing="10" LineSpacing="10">
+        <Button Content="Set F13 for me" Command="{Binding SetSpareKeyCommand}" />
+        <Button Content="I already have a key" Command="{Binding ChooseSrsKeyCommand}" />
+      </WrapPanel>
+      <TextBlock Text="{Binding SrsKeyStatus}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+      <TextBlock Classes="note" Text="SimpleRadio has one Push To Talk button, so this replaces the one you have, such as a joystick button. Don't choose a key that DCS uses, because DCS sees it too. DCS or SimpleRadio must be the window in front when you reply." />
+    </StackPanel>
   </StackPanel>
 </UserControl>

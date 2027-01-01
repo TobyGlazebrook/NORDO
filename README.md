@@ -8,7 +8,9 @@ It can also speak for you: press a button, choose a phrase, and it says it on th
 
 ## Other games
 
-**DCS World with SimpleRadio (SRS):** choose **SimpleRadio (SRS)** in setup. Captions show the radio and its frequency, and who is talking if the server allows names (servers hide them unless the owner turns them on). NordoBMS reads what SimpleRadio already shares with cockpit panels on your PC. It doesn't change SimpleRadio or join the server. It can't speak for you there yet, and hasn't been tested in a real mission. Only one program can use that information at a time, so a cockpit panel program that reads SimpleRadio on port 7082 won't work alongside it.
+**DCS World with SimpleRadio (SRS):** choose **SimpleRadio (SRS)** in setup. Captions show the radio and its frequency, and who is talking if the server allows names (servers hide them unless the owner turns them on). NordoBMS reads what SimpleRadio already shares with cockpit panels on your PC. It doesn't change SimpleRadio or join the server. It hasn't been tested in a real mission yet. Only one program can use that information at a time, so a cockpit panel program that reads SimpleRadio on port 7082 won't work alongside it.
+
+NordoBMS can also speak your replies through SimpleRadio. It needs a virtual audio cable such as VB-CABLE, chosen as SimpleRadio's microphone, and a keyboard key for SimpleRadio's Push To Talk. The Replies tab can set that key to F13 for you. Replies go out on the radio you've selected in SimpleRadio.
 
 **Anything else:** NordoBMS can also caption another voice app, such as Discord or TeamSpeak. Choose **Another voice app** in setup. It shows captions only: it can't show who is talking or which radio a call is on, and it can't speak for you. It hasn't been tested with a real conversation yet, and it was tuned for short radio calls in English, so expect more mistakes in casual chat.
 

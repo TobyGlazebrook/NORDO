@@ -31,11 +31,13 @@ public sealed partial class ReplyLine(ReplyUpdate update, DateTime changed) : Ob
 
     public DateTime Changed { get; set; } = changed;
 
+    internal static string Name(RadioName radio) => radio == RadioName.Unknown ? "the selected radio" : radio.ToString().ToUpperInvariant();
+
     public string Text
     {
         get
         {
-            var radio = Update.Radio.ToString().ToUpperInvariant();
+            var radio = Update.RadioLabel ?? Name(Update.Radio);
             return Update.State switch
             {
                 ReplyState.Waiting => $"… Waiting to say on {radio}: {Update.Text}",
@@ -74,7 +76,7 @@ public sealed partial class OverlayViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(MenuTitle))]
     public partial MenuView? Menu { get; set; }
 
-    public string? MenuTitle => Menu is null ? null : $"Reply on {Menu.Radio.ToString().ToUpperInvariant()}   {Menu.Title}";
+    public string? MenuTitle => Menu is null ? null : $"Reply on {Menu.RadioLabel ?? ReplyLine.Name(Menu.Radio)}   {Menu.Title}";
 
     [ObservableProperty]
     public partial OverlaySettings Settings { get; set; }

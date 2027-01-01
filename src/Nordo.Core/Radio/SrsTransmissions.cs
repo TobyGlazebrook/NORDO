@@ -15,7 +15,24 @@ internal sealed class SrsTransmissions
     private const double Mixed = 0.25;
 
     private readonly Lock _gate = new();
+    // A few of SRS's reports. After this, it has closed or the pilot has left the aircraft.
+    private const long CurrentMs = 1000;
+
     private readonly Queue<(long At, IReadOnlyList<SrsTransmission> Heard)> _moments = [];
+
+    private (long At, SrsReport Report)? _latest;
+
+    public void Report(long at, SrsReport report)
+    {
+        lock (_gate) _latest = (at, report);
+        Add(at, report.Heard);
+    }
+
+    /// <summary>What SRS says now. Null if it isn't saying anything.</summary>
+    public SrsReport? Now()
+    {
+        lock (_gate) return _latest is var (at, report) && Environment.TickCount64 - at <= CurrentMs ? report : null;
+    }
 
     /// <param name="at">In milliseconds, never going backwards.</param>
     public void Add(long at, IReadOnlyList<SrsTransmission> heard)

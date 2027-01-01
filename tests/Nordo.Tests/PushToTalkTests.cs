@@ -25,7 +25,7 @@ public sealed class PushToTalkTests : IDisposable
         _bms = new FakeBms(keys);
     }
 
-    private PushToTalkSender Sender(bool inFront = true) => new(_bms.Memory, () => _bms, _bms, () => inFront, _ => false);
+    private PushToTalkSender Sender(bool inFront = true) => new(new BmsTransmitter(_bms.Memory, () => inFront, _ => false), () => _bms, _bms);
 
     private async Task<string> RefusalAsync(PushToTalkSender? sender = null, RadioName radio = RadioName.Uhf)
     {
@@ -48,7 +48,7 @@ public sealed class PushToTalkTests : IDisposable
     public async Task Presses_nothing_when_it_could_not_work()
     {
         Assert.Contains("isn't the window in front", await RefusalAsync(Sender(inFront: false)));
-        Assert.Contains("no virtual audio cable", await RefusalAsync(new PushToTalkSender(_bms.Memory, () => null, _bms, () => true, _ => false)));
+        Assert.Contains("no virtual audio cable", await RefusalAsync(new PushToTalkSender(new BmsTransmitter(_bms.Memory, () => true, _ => false), () => null, _bms)));
         Assert.Contains("UHF or VHF", await RefusalAsync(radio: RadioName.Guard));
         _bms.Transmit(RadioName.Vhf, true);
         Assert.True(Sender().IsBusy(RadioName.Uhf));
@@ -124,7 +124,7 @@ public sealed class PushToTalkTests : IDisposable
     {
         var inFront = true;
         _bms.WhilePlaying = () => inFront = false;
-        var sender = new PushToTalkSender(_bms.Memory, () => _bms, _bms, () => inFront, _ => false);
+        var sender = new PushToTalkSender(new BmsTransmitter(_bms.Memory, () => inFront, _ => false), () => _bms, _bms);
         var refusal = await Assert.ThrowsAsync<ReplyRefusedException>(() => sender.SendAsync(RadioName.Uhf, new short[480_000], Stop));
         Assert.Contains("came in front", refusal.Message);
         Assert.Null(_bms.Held);

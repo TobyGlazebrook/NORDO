@@ -57,7 +57,7 @@
             <TextBox Text="{Binding OpenFreqProcess}" AutomationProperties.Name="OpenFreq process name" />
           </StackPanel>
           <RadioButton GroupName="client" IsChecked="{Binding UseSrs}">
-            <StackPanel><TextBlock Text="SimpleRadio (SRS)" FontWeight="SemiBold" /><TextBlock Text="For DCS World. Not tested in a mission yet. Captions show the radio, its frequency and who is talking, if the server allows names. NordoBMS can't speak for you there yet." /></StackPanel>
+            <StackPanel><TextBlock Text="SimpleRadio (SRS)" FontWeight="SemiBold" /><TextBlock Text="For DCS World. Not tested in a mission yet. Captions show the radio, its frequency and who is talking, if the server allows names." /></StackPanel>
           </RadioButton>
           <RadioButton GroupName="client" IsChecked="{Binding UseOther}">
             <StackPanel><TextBlock Text="Another voice app" FontWeight="SemiBold" /><TextBlock Text="For other games: Discord, TeamSpeak and others. Captions only. They can't show who is talking or which radio a call is on, and NordoBMS can't speak for you." /></StackPanel>

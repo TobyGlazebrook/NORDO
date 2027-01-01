@@ -24,9 +24,11 @@ public sealed record SessionStatus(SessionState State, string Message, string? W
 /// </summary>
 /// <param name="captions">False to connect only for spoken replies, which needs no speech model.</param>
 /// <param name="recorder">Given everything, and saves it only while the pilot is recording a test.</param>
+/// <param name="throughSrs">The same for SimpleRadio, which says itself who is talking.</param>
 /// <param name="throughBms">Makes something that can send replies through any voice client. It's given a way to tell whether someone is talking.</param>
-public sealed class CaptionSession(Settings settings, ModelStore models, Log log, bool captions = true,
-    Func<Func<RadioName, bool>, IReplySender>? throughBms = null, BmsMemory? memory = null, TestRecorder? recorder = null)
+internal sealed class CaptionSession(Settings settings, ModelStore models, Log log, bool captions = true,
+    Func<Func<RadioName, bool>, IReplySender>? throughBms = null, BmsMemory? memory = null, TestRecorder? recorder = null,
+    Func<SrsTransmissions, IReplySender>? throughSrs = null)
 {
     public const string StoppedMessage = "Turn them on before you start playing. NordoBMS then waits for your voice app and starts by itself.";
     private static readonly TimeSpan RadiosEvery = TimeSpan.FromSeconds(1);
@@ -127,7 +129,7 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         log.Write($"Listening to {(UsesDevice ? "a sound device" : settings.ProcessName)}. Adapter: {adapter.GetType().Name}. Radio labels: {adapter.Capabilities.HasFlag(RadioCapabilities.RadioLabels)}. Briefing: {briefing is not null}.");
 
         var talking = new ConcurrentDictionary<long, RadioName>();
-        ReplySenderChanged?.Invoke(adapter as IReplySender ?? Sender(radio => talking.Values.Any(r => r == radio || r == RadioName.Unknown)));
+        ReplySenderChanged?.Invoke(adapter as IReplySender ?? (adapter is SrsAdapter srs ? SrsSender(srs.Heard) : Sender(radio => talking.Values.Any(r => r == radio || r == RadioName.Unknown))));
         try
         {
             adapter.Run(radioEvent =>
@@ -149,8 +151,11 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         using var adapter = ConnectCompanion(processId, null, ct);
         if (adapter is null)
         {
-            Report(SessionState.RepliesOnly, "Spoken replies are on.");
-            ReplySenderChanged?.Invoke(Sender(_ => false)); // Without captions, nothing hears other people talking.
+            var heard = new SrsTransmissions();
+            var usesSrs = settings.VoiceClient == VoiceClient.Srs;
+            using var feed = usesSrs ? SrsFeed.TryOpen(heard) : null;
+            Report(SessionState.RepliesOnly, "Spoken replies are on.", usesSrs && feed is null ? PortInUse("Replies can't be sent") : null);
+            ReplySenderChanged?.Invoke(usesSrs ? SrsSender(heard) : Sender(_ => false)); // Without captions, nothing hears other people talking.
             try { stop.Token.WaitHandle.WaitOne(); }
             finally { ReplySenderChanged?.Invoke(null); }
             return;
@@ -163,6 +168,11 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
     }
 
     private IReplySender? Sender(Func<RadioName, bool> busy) => settings.RepliesInUse ? throughBms?.Invoke(busy) : null;
+
+    private IReplySender? SrsSender(SrsTransmissions heard) => settings.RepliesInUse ? throughSrs?.Invoke(heard) : null;
+
+    private static string PortInUse(string effect) =>
+        $"{effect}, because another program is using SimpleRadio's port for cockpit panels ({SrsFeed.Port}). Close it, then turn captions off and on here.";
 
     private async Task WatchRadiosAsync(Action<IReadOnlyList<CockpitRadio>> check, CancellationTokenSource stop)
     {
@@ -205,7 +215,7 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         var heard = new SrsTransmissions();
         var feed = SrsFeed.TryOpen(heard);
         return (new SrsAdapter(source, models.Vad, heard, feed), layout, feed is not null ? null
-            : $"Captions can't show which radio a call is on or who is talking, because another program is using SimpleRadio's port for cockpit panels ({SrsFeed.Port}). Close it, then turn captions off and on here.");
+            : PortInUse($"Captions can't show which radio a call is on or who is talking{(settings.RepliesInUse ? ", and replies can't be sent" : "")}"));
     }
 
     private (StereoLayout Layout, string? Problem) Layout(int processId)

@@ -151,7 +151,13 @@ The generic adapter also captions any other voice app the user picks, such as Di
 
 SimpleRadio (SRS), for DCS World, has an adapter of its own (`SrsAdapter`). The words come from the client's sound, as with the generic adapter. The radio, frequency and speaker come from the JSON that SRS sends to UDP port 7082 on the same PC about five times a second, for cockpit panels. Versions up to 2.5.0 and from 2.5.100 use different shapes, and both are read. SRS plays everyone together, so overlapping calls are garbled, and a call that two people shared much of is left without a name or radio.
 
-Joining the SRS server as a second client was considered instead. It would give each speaker's clean sound, as with OpenFreq. But NordoBMS would appear on other people's servers, have to claim a side, and hear calls the pilot's radio couldn't reach, so it isn't done. Spoken replies would need SRS's push-to-talk key and a virtual audio cable, as with IVC, and aren't built.
+Joining the SRS server as a second client was considered instead. It would give each speaker's clean sound, as with OpenFreq. But NordoBMS would appear on other people's servers, have to claim a side, and hear calls the pilot's radio couldn't reach, so it isn't done.
+
+Spoken replies to SRS use its push-to-talk key and a virtual audio cable, as with IVC. They share the code that holds and releases the key (`PushToTalkSender`), and `SrsTransmitter` is the part for SRS. The same JSON says which radio is selected and whether it's transmitting, which confirms that the key worked. Three things differ from BMS:
+
+- SRS saves keys in settings profiles and doesn't say which is in use, so the pilot tells NordoBMS the key. NordoBMS can also press F13 while SRS waits for a new key.
+- SRS has one push-to-talk button, which talks on the selected radio. So there is one menu button, and the menu names the radio. Choosing a radio from NordoBMS would need SRS's radio keys and its "Radio Switch works as Push To Talk" setting.
+- DCS or SRS must be in front, so the key can't land in another program. SRS itself reads keys from behind other windows.
 
 The generic adapter works with either client, so both are supported from the first release. The OpenFreq adapter adds what that client can offer on top.
 

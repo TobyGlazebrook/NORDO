@@ -50,7 +50,8 @@
               <TextBlock Text="1. Run DCS in a window or borderless. Captions can't appear over exclusive full screen." />
               <TextBlock Text="2. Connect SimpleRadio and keep your radios turned up. NordoBMS captions what it plays." />
               <TextBlock Text="3. To see who is talking, leave Show Transmitter Name on in SimpleRadio. The server has to allow names too, and it hides them unless its owner turns them on." />
-              <TextBlock Text="4. When people talk over each other, expect mistakes. Captions then leave out the name, or the radio too." />
+              <TextBlock Text="4. To have NordoBMS talk for you, set it up on the Replies tab." />
+              <TextBlock Text="5. When people talk over each other, expect mistakes. Captions then leave out the name, or the radio too." />
             </StackPanel>
             <StackPanel Spacing="14" IsVisible="{Binding UsesOther}">
               <TextBlock Classes="heading" Text="Before you play" />
@@ -108,7 +109,7 @@
         </ScrollViewer>
       </TabItem>
 
-      <TabItem Header="Replies" IsVisible="{Binding UsesBms}">
+      <TabItem Header="Replies" IsVisible="{Binding CanReply}">
         <v:RepliesView DataContext="{Binding Replies}" />
       </TabItem>
 

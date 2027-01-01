@@ -27,7 +27,22 @@ public sealed partial class CableSetupViewModel : ObservableObject
     }
 
     public bool IsIvc => _app.Settings.VoiceClient == VoiceClient.Ivc;
-    public bool IsOpenFreq => !IsIvc;
+    public bool IsOpenFreq => _app.Settings.VoiceClient == VoiceClient.OpenFreq;
+    public bool IsSrs => _app.Settings.VoiceClient == VoiceClient.Srs;
+    public bool IsBms => _app.Settings.UsesBms;
+
+    /// <summary>Raised when what replies need may have changed.</summary>
+    public event Action? Changed;
+
+    [ObservableProperty]
+    public partial string SrsAdvice { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string SrsKeyStatus { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ChooseSrsKeyCommand), nameof(SetSpareKeyCommand))]
+    public partial bool IsSettingKey { get; set; }
 
     public ObservableCollection<string> Devices { get; } = [];
 
@@ -90,6 +105,72 @@ public sealed partial class CableSetupViewModel : ObservableObject
             : $"{KeyLine("UHF", keys.Uhf)}\n{KeyLine("VHF", keys.Vhf)}";
         OnPropertyChanged(nameof(IsIvc));
         OnPropertyChanged(nameof(IsOpenFreq));
+        OnPropertyChanged(nameof(IsSrs));
+        OnPropertyChanged(nameof(IsBms));
+        SrsAdvice = $"In SimpleRadio, choose {(Microphone is null ? "the cable" : $"\"{Microphone}\"")} as the microphone. It won't hear your own microphone until you change it back.";
+        if (!IsSettingKey) ShowSrsKey();
+        Changed?.Invoke();
+    }
+
+    private void ShowSrsKey() => SrsKeyStatus = _app.Settings.Replies.SrsKey is { } code
+        ? $"✓ NordoBMS will press {KeyName(code)}. It must also be SimpleRadio's Push To Talk key."
+        : "✗ NordoBMS doesn't know the key yet.";
+
+    private static string KeyName(int code) => WindowsKeys.Name(new KeyPress(code));
+
+    private bool CanSetKey => !IsSettingKey;
+
+    /// <summary>For a pilot who already talks with a keyboard key.</summary>
+    [RelayCommand(CanExecute = nameof(CanSetKey))]
+    private async Task ChooseSrsKey()
+    {
+        if (_app.Replies is not { } replies || _app.Cable is not { } service) return;
+        IsSettingKey = true;
+        SrsKeyStatus = "Press SimpleRadio's Push To Talk key now…";
+        var button = await replies.CaptureAsync(TimeSpan.FromSeconds(10));
+        IsSettingKey = false;
+        if (button is null) ShowSrsKey();
+        else if (service.KeyFor(button) is not { } key) SrsKeyStatus = $"✗ NordoBMS can't press {button.Name}. It has to be a key on the keyboard.";
+        else if (IsReplyButton(service, key)) SrsKeyStatus = $"✗ {button.Name} is one of your reply buttons. Choose another.";
+        else SaveSrsKey(key);
+    }
+
+    /// <summary>SimpleRadio takes the next key it sees, so NordoBMS can press one that isn't on the keyboard.</summary>
+    [RelayCommand(CanExecute = nameof(CanSetKey))]
+    private async Task SetSpareKey()
+    {
+        if (_app.Cable is not { } service) return;
+        if (IsReplyButton(service, CableService.SpareKey))
+        {
+            SrsKeyStatus = "✗ F13 is one of your reply buttons. Give that reply another button first.";
+            return;
+        }
+        IsSettingKey = true;
+        try
+        {
+            for (var left = SecondsToSwitch; left > 0; left--)
+            {
+                SrsKeyStatus = $"In SimpleRadio's Controls, press Set beside Push To Talk - PTT. NordoBMS will press F13 in {left}…";
+                await Task.Delay(TimeSpan.FromSeconds(1));
+            }
+            await service.PressSpareKeyAsync();
+            SaveSrsKey(CableService.SpareKey);
+            SrsKeyStatus = "✓ NordoBMS pressed F13. Check that SimpleRadio now shows a key beside Push To Talk - PTT. If not, try again.";
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or IOException) { SrsKeyStatus = $"✗ F13 couldn't be pressed. {e.Message}"; }
+        finally { IsSettingKey = false; }
+    }
+
+    /// <summary>Long enough to find the button in SimpleRadio. Tests don't wait.</summary>
+    internal int SecondsToSwitch { get; init; } = 10;
+
+    private bool IsReplyButton(CableService service, KeyPress key) => _app.Settings.Replies.Binds.Any(b => service.KeyFor(b.Button) == key);
+
+    private void SaveSrsKey(KeyPress key)
+    {
+        _app.Update(s => s with { Replies = s.Replies with { SrsKey = key.Code } });
+        ShowSrsKey();
+        Changed?.Invoke();
     }
 
     private static string? MicrophoneIn(string file)
