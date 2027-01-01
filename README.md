@@ -6,6 +6,16 @@ It can also speak for you: press a button, choose a phrase, and it says it on th
 
 **This is a trial.** Captions can be wrong, including bearings, altitudes and callsigns, and some calls may be missed. It hasn't been tested in a real mission yet. Don't rely on it alone.
 
+## Other games
+
+NordoBMS is made for Falcon BMS, but it can also caption another voice app, such as Discord, TeamSpeak or SimpleRadio. Choose **Another voice app** in setup. It shows captions only: it can't show who is talking or which radio a call is on, and it can't speak for you. It hasn't been tested with a real conversation yet, and it was tuned for short radio calls in English, so expect more mistakes in casual chat.
+
+Some games let you choose which sound device voice chat plays to. If yours does, choose **A sound device** in setup instead, which keeps the game's other sound out of the captions:
+
+1. Pick a device that nothing else plays to. That can be a spare output, or a virtual audio cable such as [VB-CABLE](https://vb-audio.com/Cable/).
+2. Choose the same device for voice chat in the game's sound settings.
+3. To hear the voices as well through a cable, open the cable's recording end in Windows' sound settings and turn on **Listen to this device**.
+
 ## Install
 
 You need Windows 11, Falcon BMS running in a window or borderless, about 1 GB of free memory and 2 GB of free disk space.

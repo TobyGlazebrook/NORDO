@@ -20,7 +20,7 @@ public sealed class AudioDevice : IAudioOutput
     private const int SampleRate = 48_000;
     private const int Active = 1;
     private const int AllContexts = 23;
-    private const long HalfSecond = 5_000_000; // In units of 100 nanoseconds.
+    internal const long HalfSecond = 5_000_000; // In units of 100 nanoseconds.
     private static readonly Guid EnumeratorClass = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
 
     private readonly AudioDirection _direction;
@@ -123,13 +123,19 @@ public sealed class AudioDevice : IAudioOutput
 
     private Wasapi.IAudioClient Open()
     {
-        var iid = typeof(Wasapi.IAudioClient).GUID;
-        var device = List(_direction).FirstOrDefault(d => d.Name == Name).Device ?? throw new InvalidOperationException($"{Name} was disconnected.");
-        Wasapi.Check(device.Activate(ref iid, AllContexts, IntPtr.Zero, out var service), $"open {Name}");
-        var client = (Wasapi.IAudioClient)service;
+        var client = Activate(_direction, Name);
         var format = Wasapi.Pcm(SampleRate, channels: 1);
-        Wasapi.Check(client.Initialize(0, Wasapi.ConvertFormat | Wasapi.ConvertQuality, HalfSecond, 0, ref format, IntPtr.Zero), $"use {Name}");
+        Wasapi.Check(client.Initialize(0, Wasapi.ConvertFormat | Wasapi.ConvertQuality, HalfSecond, 0, ref format, IntPtr.Zero), "use the sound device");
         return client;
+    }
+
+    // These messages reach the log, and a device's name can hold its owner's.
+    internal static Wasapi.IAudioClient Activate(AudioDirection direction, string name)
+    {
+        var iid = typeof(Wasapi.IAudioClient).GUID;
+        var device = List(direction).FirstOrDefault(d => d.Name == name).Device ?? throw new InvalidOperationException("The sound device was disconnected.");
+        Wasapi.Check(device.Activate(ref iid, AllContexts, IntPtr.Zero, out var service), "open the sound device");
+        return (Wasapi.IAudioClient)service;
     }
 
     private static string? FriendlyName(Wasapi.IMMDevice device)

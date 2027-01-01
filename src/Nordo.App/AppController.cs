@@ -30,7 +30,7 @@ public sealed class AppController
         Models = models;
         Log = log;
         Settings = store.Load();
-        Overlay = new OverlayViewModel(Settings.Overlay);
+        Overlay = new OverlayViewModel(Settings.Overlay) { ShowRadios = Settings.UsesBms };
         Page = new CaptionPage(Overlay, log.Write);
         Recorder.Changed += problem => Dispatcher.UIThread.Post(() =>
         {
@@ -66,6 +66,7 @@ public sealed class AppController
         Settings = change(Settings).Checked();
         _store.Save(Settings);
         Overlay.Settings = Settings.Overlay;
+        Overlay.ShowRadios = Settings.UsesBms;
         Replies?.Apply();
     }
 
@@ -75,7 +76,7 @@ public sealed class AppController
         for (var first = true; !ct.IsCancellationRequested; first = false)
         {
             var settings = Settings;
-            var found = await Task.Run(() => BriefingStatus.Check(settings.BmsFolder, settings.UseBriefing, BriefingStatus.FindBmsStart(), DateTime.Now), ct);
+            var found = await Task.Run(() => BriefingStatus.Check(settings.BmsFolder, settings.BriefingInUse, BriefingStatus.FindBmsStart(), DateTime.Now), ct);
             SetBriefing(found, announce: !first);
             await Task.Delay(TimeSpan.FromSeconds(2), ct);
         }
@@ -132,7 +133,7 @@ public sealed class AppController
                 await _running;
                 stop.Dispose();
             }
-            if (!_quitting && (IsRunning || Settings.Replies.Enabled)) Begin();
+            if (!_quitting && (IsRunning || Settings.RepliesInUse)) Begin();
         }
         finally { _switching.Release(); }
     }
@@ -171,8 +172,8 @@ public sealed class AppController
         try
         {
             var copy = new SettingsStore(Path.Combine(folder, "settings.json"));
-            // Phrases can hold callsigns too.
-            copy.Save(Settings with { OwnCallsign = "", Callsigns = [], Replies = Settings.Replies with { Phrases = new PhraseSet([]), Binds = Settings.Replies.Binds.Where(b => b.Phrase is null).ToList() } });
+            // Phrases can hold callsigns too, and a sound device's name can hold its owner's.
+            copy.Save(Settings with { OwnCallsign = "", Callsigns = [], ListenDevice = Settings.ListenDevice.Length > 0 ? "(left out)" : "", Replies = Settings.Replies with { Phrases = new PhraseSet([]), Binds = Settings.Replies.Binds.Where(b => b.Phrase is null).ToList() } });
             await File.WriteAllTextAsync(copy.Path, Clean(await File.ReadAllTextAsync(copy.Path)));
             if (File.Exists(Log.Path)) await File.WriteAllTextAsync(Path.Combine(folder, "nordo.log"), Clean(await File.ReadAllTextAsync(Log.Path)));
             await File.WriteAllTextAsync(Path.Combine(folder, "about.txt"),

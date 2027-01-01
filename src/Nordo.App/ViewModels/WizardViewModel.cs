@@ -6,6 +6,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Nordo.App.Platform;
+using Nordo.Core.Audio;
 using Nordo.Core.Bms;
 using Nordo.Core.Captions;
 using Nordo.Core.Setup;
@@ -13,24 +14,33 @@ using Nordo.Core.Speech;
 
 namespace Nordo.App.ViewModels;
 
-public enum WizardStep { Welcome, FindBms, VoiceClient, PrepareIvc, SpeechModel, Overlay, Replies, Test }
+public enum WizardStep { Welcome, VoiceClient, FindBms, PrepareIvc, SpeechModel, Overlay, Replies, Test }
 
 /// <summary>Walks through setup. Each step can be repeated safely, and every result is shown rather than heard.</summary>
 public sealed partial class WizardViewModel : ObservableObject
 {
     private readonly AppController _app;
     private readonly Action _finished;
+    private readonly Func<IReadOnlyList<VoiceApp>> _runningApps;
+    private readonly Func<IReadOnlyList<string>> _soundDevices;
     private CancellationTokenSource? _work;
 
-    public WizardViewModel(AppController app, Action finished)
+    /// <param name="runningApps">Only tests pretend, here and with the sound devices.</param>
+    public WizardViewModel(AppController app, Action finished, Func<IReadOnlyList<VoiceApp>>? runningApps = null,
+        Func<IReadOnlyList<string>>? soundDevices = null)
     {
         _app = app;
         _finished = finished;
+        _runningApps = runningApps ?? VoiceApp.Running;
+        _soundDevices = soundDevices ?? (() => OperatingSystem.IsWindows() ? AudioDevice.Names(AudioDirection.Playback) : []);
         foreach (var install in BmsInstall.Find()) Installs.Add(install);
         if (app.Settings.BmsFolder is { } folder && BmsInstall.IsValid(folder) && Installs.All(i => i.Folder != folder))
             Installs.Insert(0, new BmsInstall(folder));
         SelectedInstall = Installs.FirstOrDefault(i => i.Folder == app.Settings.BmsFolder) ?? Installs.FirstOrDefault();
-        UseIvc = app.Settings.VoiceClient == VoiceClient.Ivc;
+        Client = app.Settings.VoiceClient;
+        OtherProcess = app.Settings.OtherProcess;
+        SelectedDevice = app.Settings.ListenDevice is { Length: > 0 } device ? device : null;
+        FindDevices();
         OpenFreqProcess = app.Settings.OpenFreqProcess;
         FontSize = app.Settings.Overlay.FontSize;
         WantsReplies = app.Settings.Replies.Enabled;
@@ -66,7 +76,12 @@ public sealed partial class WizardViewModel : ObservableObject
     public bool IsTest => Step == WizardStep.Test;
 
     private List<WizardStep> Steps =>
-        Enum.GetValues<WizardStep>().Where(s => s != WizardStep.PrepareIvc || (UseIvc && (SelectedInstall is not null || Step == WizardStep.Welcome))).ToList();
+        Enum.GetValues<WizardStep>().Where(s => s switch
+        {
+            WizardStep.PrepareIvc => UseIvc && (SelectedInstall is not null || Step < WizardStep.FindBms),
+            WizardStep.FindBms or WizardStep.Replies => UseIvc || UseOpenFreq, // Only BMS has a briefing, and a transmit key that NordoBMS can find.
+            _ => true,
+        }).ToList();
 
     public string Progress => $"Step {Steps.IndexOf(Step) + 1} of {Steps.Count}";
     public string NextText => Step == WizardStep.Test ? "Finish" : "Next";
@@ -75,7 +90,7 @@ public sealed partial class WizardViewModel : ObservableObject
     {
         WizardStep.Welcome => "Welcome to NordoBMS",
         WizardStep.FindBms => "Find Falcon BMS",
-        WizardStep.VoiceClient => "Choose your voice client",
+        WizardStep.VoiceClient => "Choose your voice app",
         WizardStep.PrepareIvc => "Show which radio is talking",
         WizardStep.SpeechModel => "Download the speech model",
         WizardStep.Overlay => "Place the captions",
@@ -93,14 +108,32 @@ public sealed partial class WizardViewModel : ObservableObject
     public partial string? FindProblem { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Progress), nameof(UseOpenFreq))]
-    public partial bool UseIvc { get; set; }
+    [NotifyPropertyChangedFor(nameof(Progress), nameof(UseIvc), nameof(UseOpenFreq), nameof(UseOther), nameof(UseDevice))]
+    [NotifyCanExecuteChangedFor(nameof(NextCommand))]
+    public partial VoiceClient Client { get; set; }
 
-    public bool UseOpenFreq
-    {
-        get => !UseIvc;
-        set => UseIvc = !value;
-    }
+    // One for each radio button, which also says when it's been turned off.
+    public bool UseIvc { get => Client == VoiceClient.Ivc; set { if (value) Client = VoiceClient.Ivc; } }
+    public bool UseOpenFreq { get => Client == VoiceClient.OpenFreq; set { if (value) Client = VoiceClient.OpenFreq; } }
+    public bool UseOther { get => Client == VoiceClient.Other; set { if (value) Client = VoiceClient.Other; } }
+
+    public bool UseDevice { get => Client == VoiceClient.Device; set { if (value) Client = VoiceClient.Device; } }
+
+    public ObservableCollection<VoiceApp> Apps { get; } = [];
+
+    [ObservableProperty]
+    public partial VoiceApp? SelectedApp { get; set; }
+
+    /// <summary>Filled in by choosing from the list, or typed if the app isn't running.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(NextCommand))]
+    public partial string OtherProcess { get; set; }
+
+    public ObservableCollection<string> Devices { get; } = [];
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(NextCommand))]
+    public partial string? SelectedDevice { get; set; }
 
     [ObservableProperty]
     public partial string OpenFreqProcess { get; set; }
@@ -152,7 +185,13 @@ public sealed partial class WizardViewModel : ObservableObject
         OnPropertyChanged(nameof(InstallsFound));
     }
 
-    private bool CanGoNext => !IsBusy && (Step != WizardStep.SpeechModel || ModelReady);
+    private bool CanGoNext => !IsBusy && Step switch
+    {
+        WizardStep.SpeechModel => ModelReady,
+        WizardStep.VoiceClient when UseOther => ProgramName(OtherProcess).Length > 0,
+        WizardStep.VoiceClient when UseDevice => SelectedDevice is not null,
+        _ => true,
+    };
     private bool CanGoBack => !IsBusy && Step != WizardStep.Welcome;
 
     [RelayCommand(CanExecute = nameof(CanGoNext))]
@@ -185,7 +224,9 @@ public sealed partial class WizardViewModel : ObservableObject
         _app.Update(s => s with
         {
             BmsFolder = SelectedInstall?.Folder,
-            VoiceClient = UseIvc ? VoiceClient.Ivc : VoiceClient.OpenFreq,
+            VoiceClient = Client,
+            OtherProcess = ProgramName(OtherProcess),
+            ListenDevice = SelectedDevice ?? "",
             Replies = s.Replies with { Enabled = WantsReplies },
             OpenFreqProcess = ProgramName(OpenFreqProcess) is { Length: > 0 } name ? name : s.OpenFreqProcess,
         });
@@ -201,6 +242,10 @@ public sealed partial class WizardViewModel : ObservableObject
     {
         switch (Step)
         {
+            case WizardStep.VoiceClient:
+                FindApps();
+                FindDevices();
+                break;
             case WizardStep.PrepareIvc:
                 RefreshIvc();
                 break;
@@ -214,6 +259,30 @@ public sealed partial class WizardViewModel : ObservableObject
                 Cable.Refresh();
                 break;
         }
+    }
+
+    [RelayCommand]
+    private void FindApps()
+    {
+        Apps.Clear();
+        foreach (var app in _runningApps()) Apps.Add(app);
+        SelectedApp = Apps.FirstOrDefault(a => a.Process.Equals(ProgramName(OtherProcess), StringComparison.OrdinalIgnoreCase));
+    }
+
+    [RelayCommand]
+    private void FindDevices()
+    {
+        var chosen = SelectedDevice; // Emptying the list can clear it.
+        Devices.Clear();
+        foreach (var device in _soundDevices()) Devices.Add(device);
+        // It may only be unplugged for now.
+        if (chosen is not null && !Devices.Contains(chosen)) Devices.Add(chosen);
+        SelectedDevice = chosen;
+    }
+
+    partial void OnSelectedAppChanged(VoiceApp? value)
+    {
+        if (value is not null) OtherProcess = value.Process;
     }
 
     partial void OnFontSizeChanged(double value)
@@ -324,7 +393,7 @@ public sealed partial class WizardViewModel : ObservableObject
             TestLines.Add(new TestLine(radio, text is not null, text ?? "Nothing was captioned."));
         _app.Log.Write($"Capture test: passed {result.Passed}. {result.Error}");
         TestMessage = result.Passed
-            ? "Everything works. Press Finish, then start your voice client."
+            ? "Everything works. Press Finish, then start your voice app."
             : result.Error is { } error
                 ? $"The test couldn't run. {error}"
                 : "Some calls weren't captioned. Check that NordoBMS isn't muted in the Windows volume mixer and that a sound device is connected, then try again.";

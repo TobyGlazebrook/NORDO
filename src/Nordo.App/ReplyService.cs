@@ -60,8 +60,9 @@ public sealed class ReplyService : IDisposable
     public void Apply()
     {
         var settings = _app.Settings.Replies;
-        _watcher.SetBound(settings.Enabled ? settings.Binds.Select(b => b.Button.Id) : []);
-        if (!settings.Enabled || (ReferenceEquals(settings, _prepared) && _preparedCallsign == Value("callsign"))) return;
+        var enabled = _app.Settings.RepliesInUse;
+        _watcher.SetBound(enabled ? settings.Binds.Select(b => b.Button.Id) : []);
+        if (!enabled || (ReferenceEquals(settings, _prepared) && _preparedCallsign == Value("callsign"))) return;
 
         // A different voice or speed needs everything said again.
         if (_prepared?.Voice != settings.Voice || _prepared?.Speed != settings.Speed) _speech = new SpeechCache(_voice);

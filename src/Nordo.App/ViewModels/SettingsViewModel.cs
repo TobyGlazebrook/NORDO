@@ -44,6 +44,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial string OwnCallsign { get; set; } = "";
 
+    /// <summary>Whether there can be a briefing to take callsigns from.</summary>
+    [ObservableProperty]
+    public partial bool UsesBms { get; private set; }
+
+    public string OwnCallsignHint => UsesBms ? "Leave empty to use the briefing" : "What people call you";
+
     [ObservableProperty]
     public partial bool UseBriefing { get; set; }
 
@@ -79,6 +85,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         var settings = _app.Settings;
         OwnCallsign = settings.OwnCallsign;
         UseBriefing = settings.UseBriefing;
+        UsesBms = settings.UsesBms;
+        OnPropertyChanged(nameof(OwnCallsignHint));
         FixCallsigns = settings.FixCallsigns;
         Callsigns = string.Join(Environment.NewLine, settings.Callsigns);
         UrgentWords = string.Join(Environment.NewLine, settings.UrgentWords);

@@ -2,7 +2,6 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
@@ -18,74 +17,14 @@ public sealed class ProcessLoopback : IAudioSource
     public const int SampleRate = 48_000;
 
     private const string VirtualDevice = @"VAD\Process_Loopback";
-    private const uint StreamFlags = Wasapi.Loopback | Wasapi.EventCallback | Wasapi.ConvertFormat;
 
-    // After this long without packets we feed silence, so a call that ends as the stream stops still gets captioned.
-    private const int StallMs = 200;
+    private readonly LoopbackStream _stream;
 
-    private readonly Wasapi.IAudioClient _client;
-    private readonly Wasapi.IAudioCaptureClient _capture;
-    private readonly AutoResetEvent _ready = new(false);
+    public ProcessLoopback(int processId) => _stream = new LoopbackStream(Activate(processId), bufferDuration: 0);
 
-    public ProcessLoopback(int processId)
-    {
-        _client = Activate(processId);
+    public void Run(Action<short[]> onAudio, CancellationToken ct) => _stream.Run(onAudio, ct);
 
-        var format = Wasapi.Pcm(SampleRate, channels: 2);
-        Wasapi.Check(_client.Initialize(0, StreamFlags, 0, 0, ref format, IntPtr.Zero), "initialise the capture stream");
-        Wasapi.Check(_client.SetEventHandle(_ready.SafeWaitHandle.DangerousGetHandle()), "set the capture event");
-
-        _capture = Wasapi.Service<Wasapi.IAudioCaptureClient>(_client, "open the capture service");
-    }
-
-    /// <summary>Blocks until cancelled, passing interleaved stereo samples to <paramref name="onAudio"/>.</summary>
-    public void Run(Action<short[]> onAudio, CancellationToken ct)
-    {
-        Wasapi.Check(_client.Start(), "start capture");
-        var sinceAudio = Stopwatch.StartNew();
-        try
-        {
-            while (!ct.IsCancellationRequested)
-            {
-                _ready.WaitOne(StallMs / 2);
-
-                var gotAudio = false;
-                Wasapi.Check(_capture.GetNextPacketSize(out var frames), "read the packet size");
-                while (frames > 0)
-                {
-                    Wasapi.Check(_capture.GetBuffer(out var data, out frames, out var flags, out _, out _), "read audio");
-                    var samples = new short[frames * 2];
-                    if ((flags & Wasapi.SilentBuffer) == 0)
-                        Marshal.Copy(data, samples, 0, samples.Length);
-                    Wasapi.Check(_capture.ReleaseBuffer(frames), "release audio");
-                    onAudio(samples);
-                    gotAudio = true;
-                    Wasapi.Check(_capture.GetNextPacketSize(out frames), "read the packet size");
-                }
-
-                if (gotAudio)
-                {
-                    sinceAudio.Restart();
-                }
-                else if (sinceAudio.ElapsedMilliseconds >= StallMs)
-                {
-                    onAudio(new short[sinceAudio.ElapsedMilliseconds * SampleRate / 1000 * 2]);
-                    sinceAudio.Restart();
-                }
-            }
-        }
-        finally
-        {
-            _client.Stop();
-        }
-    }
-
-    public void Dispose()
-    {
-        Marshal.ReleaseComObject(_capture);
-        Marshal.ReleaseComObject(_client);
-        _ready.Dispose();
-    }
+    public void Dispose() => _stream.Dispose();
 
     private static Wasapi.IAudioClient Activate(int processId)
     {

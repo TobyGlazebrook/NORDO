@@ -15,6 +15,10 @@ internal static class Wasapi
     public const uint ConvertFormat = 0x8000_0000;
     public const uint SilentBuffer = 0x2;
 
+    // The device was unplugged, turned off or given another format.
+    public const int DeviceInvalidated = unchecked((int)0x8889_0004);
+    public const int ResourcesInvalidated = unchecked((int)0x8889_0026);
+
     public static void Check(int hr, string action)
     {
         if (hr < 0)

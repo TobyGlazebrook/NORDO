@@ -114,15 +114,18 @@ internal sealed class FakeIvc : IDisposable
 
     private FakeIvc(Process process) => _process = process;
 
-    public static FakeIvc Start(string folder)
+    /// <param name="called">Another name makes it some other voice app. Starting the same one twice is allowed.</param>
+    public static FakeIvc Start(string folder, string called = "IVC Client")
     {
         var (source, name, arguments) = OperatingSystem.IsWindows()
-            ? (Path.Combine(Environment.SystemDirectory, "ping.exe"), "IVC Client.exe", "-n 60 127.0.0.1")
-            : ("/bin/sleep", "IVC Client", "60");
+            ? (Path.Combine(Environment.SystemDirectory, "ping.exe"), called + ".exe", "-n 60 127.0.0.1")
+            : ("/bin/sleep", called, "60");
         var copy = Path.Combine(folder, name);
-        File.Copy(source, copy);
+        if (!File.Exists(copy)) File.Copy(source, copy);
         return new FakeIvc(Process.Start(new ProcessStartInfo(copy, arguments) { CreateNoWindow = true })!);
     }
+
+    public int Id => _process.Id;
 
     public void Dispose()
     {

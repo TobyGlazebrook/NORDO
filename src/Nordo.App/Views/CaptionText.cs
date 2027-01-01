@@ -19,6 +19,8 @@ public sealed class CaptionText : TextBlock
 
     public static readonly StyledProperty<int> SpeakerColourProperty = AvaloniaProperty.Register<CaptionText, int>(nameof(SpeakerColour));
 
+    public static readonly StyledProperty<bool> ShowRadioProperty = AvaloniaProperty.Register<CaptionText, bool>(nameof(ShowRadio), defaultValue: true);
+
     // Lightened to read well on a dark background, and apart from the radio colours. After four speakers they
     // repeat, which is safe because the name is always shown.
     private static readonly IBrush[] Speakers = [Brush.Parse("#4CD6A8"), Brush.Parse("#F0A6CF"), Brush.Parse("#FF8A4C"), Brush.Parse("#8FA8FF")];
@@ -53,10 +55,16 @@ public sealed class CaptionText : TextBlock
         set => SetValue(SpeakerColourProperty, value);
     }
 
+    public bool ShowRadio
+    {
+        get => GetValue(ShowRadioProperty);
+        set => SetValue(ShowRadioProperty, value);
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == CaptionProperty || change.Property == SpeakerColourProperty) Draw();
+        if (change.Property == CaptionProperty || change.Property == SpeakerColourProperty || change.Property == ShowRadioProperty) Draw();
     }
 
     private void Draw()
@@ -72,7 +80,7 @@ public sealed class CaptionText : TextBlock
             RadioName.Guard => ("GUARD", Guard),
             _ => ("RADIO", Unknown),
         };
-        inlines.Add(new Run(name + "  ") { Foreground = colour, FontWeight = FontWeight.Bold });
+        if (ShowRadio) inlines.Add(new Run(name + "  ") { Foreground = colour, FontWeight = FontWeight.Bold });
         if (caption.Speaker is { } speaker)
             inlines.Add(new Run(speaker.Name + ":  ") { Foreground = Speakers[SpeakerColour % Speakers.Length], FontWeight = FontWeight.Bold });
 
