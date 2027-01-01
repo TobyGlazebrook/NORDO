@@ -56,7 +56,16 @@ internal sealed class WindowsVoice(Func<ReplySettings> settings) : ISpeechVoice
         synthesizer.SetOutputToNull();
         var samples = new short[sound.Length / 2];
         Buffer.BlockCopy(sound.GetBuffer(), 0, samples, 0, samples.Length * 2);
-        lock (words) return new Speech(samples, words.Where(w => w.End > 0 && w.End <= text.Length).OrderBy(w => w.Start).ToList());
+        // System.Speech counts the bytes it wrote at our rate, then divides by the rate of the voice's own sound. Undo that.
+        var own = synthesizer.Voice.SupportedAudioFormats.FirstOrDefault()?.AverageBytesPerSecond ?? 0;
+        var scale = (double)own / (Rate * 2);
+        lock (words)
+        {
+            var timed = words.Where(w => w.End > 0 && w.End <= text.Length).Select(w => w with { Start = w.Start * scale }).OrderBy(w => w.Start).ToList();
+            // A voice that doesn't say its rate, or says the wrong one, gets evenly spread words instead.
+            var makesSense = own > 0 && timed.Count > 0 && timed[^1].Start.TotalSeconds < samples.Length / (double)Rate;
+            return new Speech(samples, makesSense ? timed : []);
+        }
     }
 
     /// <summary>Takes off the silence at each end, so the radio isn't held open for nothing, and evens out how loud voices are.</summary>

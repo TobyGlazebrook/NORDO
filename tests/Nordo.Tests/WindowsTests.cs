@@ -49,10 +49,6 @@ public class WindowsTests(ITestOutputHelper output)
         var normal = new WindowsVoice(() => new ReplySettings()).Render("Viper one two, copy");
         output.WriteLine($"{normal.Length.TotalSeconds:F2} seconds of speech, made in {clock.ElapsedMilliseconds} ms");
         Assert.InRange(normal.Length.TotalSeconds, 0.5, 5);
-        output.WriteLine($"Words: {string.Join(", ", normal.Words.Select(w => $"{"Viper one two, copy"[..w.End]} at {w.Start.TotalMilliseconds:F0} ms"))}");
-        Assert.Equal(["Viper", "Viper one", "Viper one two", "Viper one two, copy"], normal.Words.Select(w => "Viper one two, copy"[..w.End].TrimEnd(',', ' ')));
-        Assert.All(normal.Words.Zip(normal.Words.Skip(1)), pair => Assert.True(pair.First.Start < pair.Second.Start));
-        Assert.True(normal.Words[^1].Start < normal.Length);
         foreach (var fuel in new[] { "four point niner", "three point two", "two point seven" })
         {
             clock.Restart();
@@ -61,6 +57,37 @@ public class WindowsTests(ITestOutputHelper output)
         }
         var fast = new WindowsVoice(() => new ReplySettings { Speed = 8 }).Render("Viper one two, copy");
         Assert.True(fast.Length < normal.Length);
+    }
+
+    [Fact]
+    public void Knows_when_each_word_is_said()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
+        const string text = "Viper one two, copy";
+        var timed = 0;
+        foreach (var voice in WindowsVoice.Installed())
+        foreach (var speed in new[] { 0, 5 })
+        {
+            var speech = new WindowsVoice(() => new ReplySettings { Voice = voice, Speed = speed }).Render(text);
+            // The longest quiet part is the pause after the comma.
+            var (gapEnd, longest, quiet) = (0, 0, 0);
+            for (var i = 0; i < speech.Audio.Length; i++)
+            {
+                if (Math.Abs((int)speech.Audio[i]) < 600) quiet++;
+                else
+                {
+                    if (quiet > longest) (gapEnd, longest) = (i, quiet);
+                    quiet = 0;
+                }
+            }
+            var copy = TimeSpan.FromSeconds(gapEnd / 48_000.0);
+            output.WriteLine($"{voice} at speed {speed}: {speech.Length.TotalMilliseconds:F0} ms long, \"copy\" heard at {copy.TotalMilliseconds:F0} ms. {string.Join(", ", speech.Words.Select(w => $"{text[..w.End]} at {w.Start.TotalMilliseconds:F0} ms"))}");
+            if (speech.Words.Count == 0) continue;
+            timed++;
+            Assert.Equal(["Viper", "Viper one", "Viper one two", "Viper one two, copy"], speech.Words.Select(w => text[..w.End].TrimEnd(',', ' ')));
+            Assert.InRange((copy - speech.Words[^1].Start).TotalMilliseconds, -100, 200);
+        }
+        Assert.NotEqual(0, timed);
     }
 
     [Fact]
