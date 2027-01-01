@@ -116,7 +116,7 @@ record SpeakerGuess(string Id, string? Name, float Confidence);
 **IVC** ([BMS Technical Manual, section 6.4](https://cdn.falcon-bms.com/docs/4.38/BMS-Technical-Manual.pdf))
 
 - `offset = 2` places UHF on the left and VHF on the right. Guard stays in the centre.
-- `offset` only accepts 0, 1 or 2. At 2, each call is still about 5 dB quieter in the other ear, so the app has to remove the leak itself.
+- `offset` only accepts 0, 1 or 2. At 2, each call is only 5.3 dB quieter in the other ear, so the app has to remove the leak itself. Subtracting it raised separation to about 50 dB on a real recording.
 - By default (`outsiders = seat`), a pilot in the 3D world can't hear anyone who isn't seated in a flight in the same game. `outsiders = all` lets them through.
 - `-i NAME` starts IVC with a different settings file, which could avoid changing the user's own. BMS ignores it if it relaunches IVC itself, and uses `IVC Client.ini`.
 - `nofx` and lower hiss and hum levels give speech recognition cleaner audio.
@@ -220,7 +220,7 @@ Accuracy on real radio audio is the largest risk, which is why it is tested firs
 **Open questions**
 
 - [ ] Does IVC’s `radio-log.txt` name who is transmitting? If so, it replaces voice matching on IVC.
-- [x] Does `offset = 2` separate the radios fully, or only partly? Only partly: about 5 dB between the ears in the first IVC test. Labels were right, but overlapping calls need the leak removed.
+- [x] Does `offset = 2` separate the radios fully, or only partly? Only partly: 5.3 dB between the ears in the first IVC test. Labels were right, but overlapping calls need the leak removed.
 - [ ] Does turning a cockpit radio down reduce the captured audio, and by how much?
 - [ ] Can Windows 10 be supported? Microsoft lists [build 20348](https://learn.microsoft.com/en-us/windows/win32/api/audioclientactivationparams/ns-audioclientactivationparams-audioclient_process_loopback_params) as the minimum for per-process capture, which is newer than consumer Windows 10. Plan for Windows 11 and test Windows 10.
 - [ ] Would OpenFreq’s maintainers accept a local audio interface?

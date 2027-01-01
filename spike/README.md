@@ -61,7 +61,7 @@ To test alone, talk from an IVC client on a second PC and read `samples/ivc-scri
 3. **Volume:** turn a cockpit radio down and see whether captions get worse.
 4. **Speaker names:** open `radio-log.txt` in the IVC folder and look for the callsigns of people who spoke. IVC overwrites this file each time it starts.
 
-IVC's `offset` only separates the radios partly, by about 5 dB, so calls on both radios at once get mixed up. `--leak` removes what's left. Run a recording without it, read "ears typically differ by" for UHF and VHF, then run it again with that figure, such as `--leak 5.0`. If it works, single UHF and VHF calls will differ by 20 dB or more. Recordings are always saved as captured, before any leak is removed.
+IVC's `offset` only separates the radios partly, by about 5.3 dB, so calls on both radios at once get mixed up. `--leak` removes what's left. Run a recording without it, read "ears typically differ by" for UHF and VHF, then run it again with that figure, such as `--leak 5.3`. If it works, single UHF and VHF calls will differ by 20 dB or more. Recordings are always saved as captured, before any leak is removed.
 
 "CENTRE" means both ears carried the same call. If every call says CENTRE, the offset setting isn't being applied. "Ears differ by" is misleading when two people talk at once.
 
