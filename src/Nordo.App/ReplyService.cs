@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using Avalonia.Threading;
+using Nordo.Core.Bms;
 using Nordo.Core.Radio;
 using Nordo.Core.Replies;
 
@@ -13,6 +14,7 @@ public sealed class ReplyService : IDisposable
 {
     private readonly AppController _app;
     private readonly ISpeechVoice _voice;
+    private readonly BmsMemory _memory;
     private readonly ButtonWatcher _watcher;
     private readonly ReplyMenu _menu;
     private readonly ReplyQueue _queue;
@@ -22,10 +24,11 @@ public sealed class ReplyService : IDisposable
     private ReplySettings? _prepared;
     private string? _preparedCallsign;
 
-    public ReplyService(AppController app, ISpeechVoice voice, IButtonSource buttons)
+    public ReplyService(AppController app, ISpeechVoice voice, IButtonSource buttons, BmsMemory? memory = null)
     {
         _app = app;
         _voice = voice;
+        _memory = memory ?? BmsMemory.Windows;
         _speech = new SpeechCache(voice);
         _menu = new ReplyMenu(() => app.Settings.Replies.Phrases, Value);
         _menu.Changed += view => app.Overlay.Menu = view;
@@ -99,6 +102,6 @@ public sealed class ReplyService : IDisposable
         _watcher.Dispose();
     }
 
-    private string? Value(string name) => name != "callsign" ? null
+    private string? Value(string name) => name != "callsign" ? _memory.Flight()?.Value(name)
         : _app.Settings.OwnCallsign is { Length: > 0 } own ? own : _app.Briefing.Briefing?.Flight;
 }

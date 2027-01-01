@@ -24,7 +24,7 @@ public sealed record PhraseSet(IReadOnlyList<Layer> Layers)
         new Layer("Answers", [new("{callsign}, copy"), new("{callsign}, wilco"), new("{callsign}, unable"), new("Say again"), new("Stand by")]),
         new Layer("Sighting", [new("{callsign}, tally"), new("{callsign}, no joy"), new("{callsign}, visual"), new("{callsign}, blind"), new("{callsign}, contact, bearing {bearing}, {range} miles")]),
         new Layer("Fight", [new("{callsign}, engaged defensive", true), new("Knock it off, knock it off", true)]),
-        new Layer("Flight", [new("Two"), new("{callsign}, bingo fuel"), new("{callsign}, R T B")]),
+        new Layer("Flight", [new("Two"), new("{callsign}, bingo fuel"), new("{callsign}, fuel {fuel}"), new("{callsign}, bullseye {bullseye}, angels {angels}"), new("{callsign}, R T B")]),
         new Layer("About me", [new("I'm using text to speech, and I can hear you"), new("I'm reading captions, so please keep calls short")]),
     ]);
 

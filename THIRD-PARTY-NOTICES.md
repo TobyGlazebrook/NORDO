@@ -15,6 +15,8 @@ Nordo is licensed under MPL-2.0. The parts below keep their own licences. None o
 | [Avalonia](https://github.com/AvaloniaUI/Avalonia) | NuGet packages for the app's windows and overlay | MIT |
 | [SkiaSharp](https://github.com/mono/SkiaSharp) and [HarfBuzzSharp](https://github.com/mono/SkiaSharp) | Included by Avalonia, for drawing and text | MIT |
 | [.NET Community Toolkit](https://github.com/CommunityToolkit/dotnet) (MVVM) | NuGet package for the app's screens | MIT |
+| [VB-CABLE](https://vb-audio.com/Cable/) by VB-Audio | Optional virtual audio cable for replies; the user downloads it from VB-Audio | Donationware |
+| [bms-sm](https://crates.io/crates/bms-sm) | Reference for where BMS shares fuel, heading and the bullseye; none of its code is used | MIT |
 | [Velopack](https://github.com/velopack/velopack) | NuGet package and build tool for the installer and updates | MIT |
 | [System.Speech](https://github.com/dotnet/runtime) | NuGet package for speaking replies with Windows voices | MIT |
 | [Vortice.Windows](https://github.com/amerkoleci/Vortice.Windows) (DirectInput) and [SharpGenTools](https://github.com/SharpGenTools/SharpGenTools) | NuGet packages for reading HOTAS buttons | MIT |

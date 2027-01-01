@@ -50,11 +50,16 @@ public static partial class PhraseText
     private static string Say(string name, string value) => name switch
     {
         // "Viper12" is said "Viper one two", and a bearing is said one digit at a time.
-        "callsign" or "bearing" => string.Join(' ', value.SelectMany(c =>
-            char.IsAsciiDigit(c) ? [" ", Digits[c - '0'], " "] : new[] { c.ToString() }).Aggregate("", (a, b) => a + b)
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries)),
+        "callsign" or "bearing" or "heading" => Spell(value),
+        "fuel" => Spell(value.Replace(".", " point ")),
+        // The distance is said as a number, unlike the bearing before it.
+        "bullseye" => $"{Spell(value[..3])}{value[3..]}",
         _ => Show(name, value),
     };
+
+    private static string Spell(string value) => string.Join(' ', value.SelectMany(c =>
+            char.IsAsciiDigit(c) ? [" ", Digits[c - '0'], " "] : new[] { c.ToString() }).Aggregate("", (a, b) => a + b)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
     private static string TrimZeros(string digits) => digits.TrimStart('0') is { Length: > 0 } trimmed ? trimmed : "0";
 

@@ -55,7 +55,7 @@ A wrong bearing or a wrong name is worse than a gap, so the app shows doubt rath
 
 C5 is on hold because Parakeet's own confidence scores don't pick out its mistakes. On two synthetic clips, marking every word scored below 0.5 caught 28 of 93 wrong words but also marked 83 of 433 correct ones. Marks that unreliable would teach pilots to ignore them, so v0.1 says plainly that it can't show doubt.
 
-C8 is also not in v0.1. It needs the BMS state reader.
+C8 is built: the app reads the radios from BMS, or from the modified OpenFreq. It warns at 24 dB down, which is a guess until someone measures how much a turned-down radio hurts captions.
 
 ### Speaker identification
 
@@ -90,16 +90,20 @@ Voice matching needs a second or two of speech. Short calls such as “copy” a
 
 Live values can't be fully rendered in advance, so T12 joins ready-made clips of numbers to the rendered phrase to stay within T3's time.
 
-BMS publishes live cockpit data through shared memory. Position, heading, altitude, fuel and bullseye are expected to be there, and radar contacts are not. Check the exact list before designing T12.
+BMS publishes live cockpit data through shared memory, including position, heading, altitude, fuel and bullseye. Radar contacts are not there.
 
 **Built so far**
 
-- Replies work only through the modified OpenFreq. IVC and the ordinary OpenFreq still need the virtual cable and a pressed push-to-talk key, including something to release that key after a crash (T8).
-- T1 to T6, T10, T11, T13 and T14 are built, and T7 is a box on the Replies tab rather than on the overlay. T8 is done for OpenFreq, which lets go of the radio itself when NordoBMS disappears.
-- T12 fills in only `{callsign}`. Any other placeholder stops the phrase from being sent and says why.
+- There are two ways to send. The modified OpenFreq takes replies directly. For IVC and ordinary OpenFreq, NordoBMS holds BMS's own transmit key and plays the reply into a virtual audio cable that the voice client uses as its microphone.
+- The transmit keys come from the key file that BMS says it's using. A key that needs another pressed first isn't supported. BMS must be the window in front, or the reply is refused, because the key would go to another program.
+- A reply starts only once BMS's shared memory shows the right radio transmitting, and stops if that ends early. If BMS never answers, the message suggests running NordoBMS as administrator too.
+- T1 to T6, T8, T10, T11, T13 and T14 are built, and T7 is a box on the Replies tab rather than on the overlay. For T9, setup explains how to have Windows feed a microphone into the cable.
+- T8: a second NordoBMS process releases the key if the first one crashes or hangs. On a Windows build machine the key came up 40 ms after the program was killed. OpenFreq lets go of the radio itself.
+- T12 fills in `{callsign}`, `{fuel}` (thousands of pounds), `{angels}`, `{heading}` and `{bullseye}`. Any other placeholder stops the phrase from being sent and says why. These are made when the button is pressed rather than joined from ready-made clips. The bullseye bearing is from true north, and still needs comparing with the cockpit.
 - The menu uses four directions, to suit a hat switch. When there are more than four choices, left turns the page.
 - Speech comes from the voices in Windows.
-- Against a real OpenFreq server, 100 replies in a row were sent and released, and killing NordoBMS mid-reply silenced the radio in about half a second. None of this has been tried with BMS, a HOTAS or a real pilot.
+- Against a real OpenFreq server, 100 replies in a row were sent and released, and killing NordoBMS mid-reply silenced the radio in about half a second.
+- On a Windows build machine, with a pretend BMS, a real key press was seen through DirectInput, which is how BMS reads keys, and sound went through a real VB-CABLE. None of this has been tried with BMS, IVC, a HOTAS or a real pilot.
 
 **Starter phrases**
 
@@ -295,5 +299,5 @@ Accuracy on real radio audio is the largest risk, which is why it is tested firs
 - [ ] Can Windows 10 be supported? Microsoft lists [build 20348](https://learn.microsoft.com/en-us/windows/win32/api/audioclientactivationparams/ns-audioclientactivationparams-audioclient_process_loopback_params) as the minimum for per-process capture, which is newer than consumer Windows 10. Plan for Windows 11 and test Windows 10.
 - [ ] Would OpenFreq’s maintainers accept a local audio interface? The patch is ready to show them.
 - [x] What licence will this project use? MPL-2.0.
-- [ ] Which live values does BMS shared memory publish for T12?
+- [x] Which live values does BMS shared memory publish for T12? Fuel, position, altitude, heading and bullseye, all now in use.
 - [ ] Do the first testers fly in English or Greek? An English-only trial is little use to a Greek-speaking group.

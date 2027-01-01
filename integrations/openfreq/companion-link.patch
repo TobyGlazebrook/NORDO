@@ -1,11 +1,12 @@
 diff --git a/OpenFreq.Client.Tests/CompanionServiceTests.cs b/OpenFreq.Client.Tests/CompanionServiceTests.cs
 new file mode 100644
-index 0000000..150cd7b
+index 0000000..1e619b5
 --- /dev/null
 +++ b/OpenFreq.Client.Tests/CompanionServiceTests.cs
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,228 @@
 +using System.Buffers.Binary;
 +using System.IO.Pipes;
++using System.Reflection;
 +using System.Runtime.InteropServices;
 +using System.Text;
 +using System.Text.Json;
@@ -26,6 +27,7 @@ index 0000000..150cd7b
 +    private const int Vhf = 133_000;
 +
 +    private readonly ServiceHarness _h = new();
++    private readonly Guid _slot = Guid.NewGuid();
 +    private readonly string _pipeName = $"OpenFreq.Test.{Guid.NewGuid():N}";
 +    private CompanionService _companion = null!;
 +    private NamedPipeClientStream _pipe = null!;
@@ -38,7 +40,7 @@ index 0000000..150cd7b
 +        _h.Client.IsConnected.Returns(true);
 +        _h.FalconRadio.GetRadioChannel(RadioType.Radio1).Returns(new RadioChannel(RadioType.Radio1) { Frequency = Uhf, IsOn = true });
 +        _h.FalconRadio.GetRadioChannel(RadioType.Radio2).Returns(new RadioChannel(RadioType.Radio2) { Frequency = Vhf, IsOn = false });
-+        await _h.Service.JoinFrequencyAsync(Uhf, Guid.NewGuid(), ServiceHarness.NewRadioStation());
++        await _h.Service.JoinFrequencyAsync(Uhf, _slot, ServiceHarness.NewRadioStation());
 +
 +        _companion = new CompanionService(_h.Service, _h.FalconRadio, NullLogger<CompanionService>.Instance, _pipeName);
 +        _companion.Start();
@@ -94,6 +96,49 @@ index 0000000..150cd7b
 +
 +        var (header, _) = Split((await ReadAsync('A')).Payload);
 +        Assert.Equal("Near", header.GetProperty("name").GetString());
++    }
++
++    [Fact]
++    public async Task Voice_HeardInTheNoise_IsSentWhenTheSquelchIsOpen()
++    {
++        var slot = Guid.NewGuid();
++        var station = ServiceHarness.NewRadioStation();
++        station.Vector3 = new Vector3(100_000, 100_000, 10);
++        await _h.Service.JoinFrequencyAsync(Vhf, slot, station);
++        _h.Service.LoadHeightmap(new TheaterTerrainFiles("unused.bin", null, null, null));
++        _h.Service.Apply3dAudioEffects = true;
++        _h.SignalCalculator.CalculateAudioParams(default, default, default, default, default, default, default).ReturnsForAnyArgs(
++            new AudioParams { RadioFrequencyKHz = Vhf, ReceivedDb = -105, ReceivedSnrDb = 2, FreeSpaceLossDb = 120 });
++        var at = new Vector3(900_000, 100_000, 100);
++
++        Receive("p1", "Closed", Vhf, [1], in3d: true, position: at);
++        _h.Service.SetSquelch(Vhf, slot, isSquelchClosed: false);
++        Receive("p2", "Open", Vhf, [2], in3d: true, position: at);
++        _h.Service.SetSquelch(Vhf, slot, isSquelchClosed: true);
++        Receive("p3", "Closed again", Vhf, [3], in3d: true, position: at);
++        _h.Service.SetSquelch(Vhf, slot, isSquelchClosed: false);
++        Receive("p4", "Last", Vhf, [4], in3d: true, position: at);
++
++        Assert.Equal("Open", Split((await ReadAsync('A')).Payload).Header.GetProperty("name").GetString());
++        Assert.Equal("Last", Split((await ReadAsync('A')).Payload).Header.GetProperty("name").GetString());
++    }
++
++    /// <summary>The pilot's own voice matters more than a reply, and must carry on after it.</summary>
++    [Fact]
++    public async Task PilotTalking_EndsTheReplyButNotTheirTransmission()
++    {
++        await WriteAsync('R', """{"id":1,"radio":"Radio1"}""", new short[48000 * 10]);
++        await Task.Delay(200);
++        // Pretend the microphone is open, because test machines may not have one.
++        typeof(OpenFreqService).GetField("_recordHandle", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(_h.Service, 1);
++        await _h.Service.StartTransmissionAsync(Uhf, _slot);
++
++        Assert.Equal((1, false), Done((await ReadAsync('D')).Payload));
++        await _h.Client.DidNotReceiveWithAnyArgs().StopTransmissionAsync(default, default);
++        await _h.Client.Received(1).StartTransmissionAsync(Uhf, false);
++
++        await _h.Service.StopTransmissionAsync(_slot);
++        await _h.Client.Received(1).StopTransmissionAsync(Uhf, false);
 +    }
 +
 +    [Fact]
@@ -216,6 +261,20 @@ index 1b7a7a0..f7aef76 100644
              };
  #endif
  
+diff --git a/OpenFreq.Client/Services/ActiveTransmissions.cs b/OpenFreq.Client/Services/ActiveTransmissions.cs
+index d8140cd..b6eb142 100644
+--- a/OpenFreq.Client/Services/ActiveTransmissions.cs
++++ b/OpenFreq.Client/Services/ActiveTransmissions.cs
+@@ -35,6 +35,9 @@ internal sealed class ActiveTransmissions
+ 
+     public bool IsTransmittingOn(int frequencyKhz) => _bySlot.Values.Contains(frequencyKhz);
+ 
++    /// <summary>Whether <paramref name="slotId"/> is transmitting and no other slot is.</summary>
++    public bool IsOnly(Guid slotId) => _bySlot is { Count: 1 } table && table.ContainsKey(slotId);
++
+     /// <summary>
+     /// One slot per transmitting frequency, in frequency order. Which slot doesn't matter:
+     /// <see cref="OpenFreqService.JoinFrequencyAsync"/> only lets cards from one location share a
 diff --git a/OpenFreq.Client/Services/CompanionService.cs b/OpenFreq.Client/Services/CompanionService.cs
 new file mode 100644
 index 0000000..32d560c
@@ -541,25 +600,41 @@ index 660e131..a20f5bc 100644
      Task NotifyModeAsync(bool is3d);
  
 diff --git a/OpenFreq.Client/Services/OpenFreqService.cs b/OpenFreq.Client/Services/OpenFreqService.cs
-index cac7b60..deaabb0 100755
+index cac7b60..e6c6e97 100755
 --- a/OpenFreq.Client/Services/OpenFreqService.cs
 +++ b/OpenFreq.Client/Services/OpenFreqService.cs
-@@ -71,6 +71,14 @@ public class OpenFreqService : IOpenFreqService
+@@ -71,6 +71,22 @@ public class OpenFreqService : IOpenFreqService
      private RadioStationData? _ownVoiceStation;
      private readonly Lock _ownVoiceStationLock = new();
  
-+    // The default squelch opens when the envelope is twice the noise, which is 6 dB.
-+    private const float AudibleSnrDb = 6;
++    // A closed squelch lets a call through when its envelope is twice the noise, which is 6 dB.
++    private const float SquelchClosedSnrDb = 6;
++    // With the squelch open, calls are heard in the noise. Below this, the noise is louder than the speech.
++    private const float SquelchOpenSnrDb = 0;
++    private readonly ConcurrentDictionary<(int FreqKhz, Guid SlotId), bool> _openSquelches = new();
 +
 +    public event EventHandler<PeerVoiceEventArgs>? PeerVoiceReceived;
 +
 +    // While true, the microphone is ignored because SendReplyAsync is supplying the audio.
 +    private volatile bool _sendingReply;
++    // Replies have a slot of their own, so ending one never ends a transmission the pilot has started.
++    private static readonly Guid ReplySlot = Guid.NewGuid();
++
++    private bool IsAudible(int frequencyKhz, float snrDb) =>
++        snrDb >= (_openSquelches.Keys.Any(k => k.FreqKhz == frequencyKhz) ? SquelchOpenSnrDb : SquelchClosedSnrDb);
 +
      private bool IsAnySlotTuned(int frequencyKhz) =>
          _tunedSlots.Keys.Any(k => k.FreqKhz == frequencyKhz);
  
-@@ -942,6 +950,52 @@ public class OpenFreqService : IOpenFreqService
+@@ -835,6 +851,7 @@ public class OpenFreqService : IOpenFreqService
+             if (wasTuned)
+             {
+                 StopFollowingPreset(tuned!);
++                _openSquelches.TryRemove((frequencyKhz, slotId), out _);
+                 _playbackService?.UntuneFrequency(frequencyKhz, slotId);
+ 
+                 if (!IsAnySlotTuned(frequencyKhz))
+@@ -942,6 +959,53 @@ public class OpenFreqService : IOpenFreqService
                  frequencyKhz, slotId);
      }
  
@@ -578,7 +653,7 @@ index cac7b60..deaabb0 100755
 +            if (slots.Count == 0 || !_transmissions.IsEmpty) return false;
 +            slotId = slots[0];
 +            _sendingReply = true;
-+            _transmissions.Start(slotId, frequencyKhz);
++            _transmissions.Start(ReplySlot, frequencyKhz);
 +            client.MarkTransmitStartTime();
 +            serverStart = client.StartTransmissionAsync(frequencyKhz, Apply3dAudioEffects);
 +        }
@@ -596,23 +671,33 @@ index cac7b60..deaabb0 100755
 +                audio = audio[length..];
 +                sent += TimeSpan.FromSeconds((double)length / AudioFormat.SampleRate);
 +                if (sent > clock.Elapsed) await Task.Delay(sent - clock.Elapsed, ct);
-+                // The connection dropped, or the slot was retuned.
-+                if (!_transmissions.IsTransmittingOn(frequencyKhz)) return false;
++                // The connection dropped, the radio was retuned, or the pilot started talking.
++                if (!_transmissions.IsOnly(ReplySlot) || !_tunedSlots.ContainsKey((frequencyKhz, slotId))) return false;
 +            }
 +            return true;
 +        }
 +        finally
 +        {
 +            // Always release, including when cancelled.
-+            await StopTransmissionAsync(slotId);
++            var stopped = StopTransmissionAsync(ReplySlot);
 +            _sendingReply = false;
++            await stopped;
 +        }
 +    }
 +
      /// <summary>
      /// Stop transmitting from a radio slot. No-op if the slot isn't transmitting.
      /// </summary>
-@@ -1291,6 +1345,7 @@ public class OpenFreqService : IOpenFreqService
+@@ -1130,6 +1194,8 @@ public class OpenFreqService : IOpenFreqService
+ 
+     public void SetSquelch(int frequencyKhz, Guid slotId, bool isSquelchClosed)
+     {
++        if (isSquelchClosed) _openSquelches.TryRemove((frequencyKhz, slotId), out _);
++        else _openSquelches[(frequencyKhz, slotId)] = true;
+         _signalStrengthTracker.SetSquelchState(frequencyKhz, !isSquelchClosed);
+         _playbackService?.SetSquelchLevel(frequencyKhz, slotId, isSquelchClosed ? 1f : 0f);
+     }
+@@ -1291,6 +1357,7 @@ public class OpenFreqService : IOpenFreqService
              // One snapshot for the whole callback. Reading the table twice could see the last
              // transmission end in between, and send audio tagged with no frequencies.
              var transmittingSlots = _transmissions.TransmittingSlots();
@@ -620,7 +705,7 @@ index cac7b60..deaabb0 100755
  
              // While not transmitting we keep the mic open purely so the normalizer can track
              // the room's noise floor. Feed those idle samples to the estimator and return —
-@@ -1361,28 +1416,7 @@ public class OpenFreqService : IOpenFreqService
+@@ -1361,28 +1428,7 @@ public class OpenFreqService : IOpenFreqService
              }
  
              // Send to ALL active frequencies
@@ -650,7 +735,7 @@ index cac7b60..deaabb0 100755
          }
          catch (Exception ex)
          {
-@@ -1393,6 +1427,32 @@ public class OpenFreqService : IOpenFreqService
+@@ -1393,6 +1439,32 @@ public class OpenFreqService : IOpenFreqService
          return true;
      }
  
@@ -683,12 +768,12 @@ index cac7b60..deaabb0 100755
      private Vector3? GetOwnPosition(int frequencyKhz, Guid slotId)
      {
          _tunedSlots.TryGetValue((frequencyKhz, slotId), out var tunedFrequencyData);
-@@ -1792,6 +1852,10 @@ public class OpenFreqService : IOpenFreqService
+@@ -1792,6 +1864,10 @@ public class OpenFreqService : IOpenFreqService
  
              // Push audio data immediately
              _playbackService?.PushAudioData(streamId, e.AudioData, ambientNoiseType);
 +
-+            if (!Apply3dAudioEffects || audioParams.ReceivedSnrDb >= AudibleSnrDb)
++            if (!Apply3dAudioEffects || IsAudible(frequencyTransmission.Khz, (float)audioParams.ReceivedSnrDb))
 +                PeerVoiceReceived?.Invoke(this, new PeerVoiceEventArgs(e.PeerId, e.Metadata.DisplayName,
 +                    frequencyTransmission.Khz, e.AudioData));
          }

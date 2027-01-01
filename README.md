@@ -1,6 +1,8 @@
 # NordoBMS
 
-NordoBMS puts captions for human radio calls on top of Falcon BMS, for deaf and hard-of-hearing pilots. It works with IVC, the voice client that comes with BMS. It also works with OpenFreq, and shows who is talking if you use [a modified OpenFreq](integrations/openfreq/README.md). With that OpenFreq it can also speak for you: press a button, choose a phrase, and it says it on the radio. Replies through IVC are planned.
+NordoBMS puts captions for human radio calls on top of Falcon BMS, for deaf and hard-of-hearing pilots. It works with IVC, the voice client that comes with BMS. It also works with OpenFreq, and shows who is talking if you use [a modified OpenFreq](integrations/openfreq/README.md).
+
+It can also speak for you: press a button, choose a phrase, and it says it on the radio. With IVC or ordinary OpenFreq this needs a virtual audio cable, such as the free [VB-CABLE](https://vb-audio.com/Cable/), and setup walks you through it. The modified OpenFreq needs no cable.
 
 **This is a trial.** Captions can be wrong, including bearings, altitudes and callsigns, and some calls may be missed. It hasn't been tested in a real mission yet. Don't rely on it alone.
 
@@ -22,7 +24,7 @@ Everything happens on your PC. NordoBMS doesn't save or send what it hears. It g
 
 ## Uninstall
 
-Uninstall it from Windows Settings. That also puts back the one line it changed in IVC's settings. Your NordoBMS settings stay in `%LocalAppData%\NordoBMS-Data`, which you can delete.
+Uninstall it from Windows Settings. That also puts back any lines it changed in IVC's settings. Your NordoBMS settings stay in `%LocalAppData%\NordoBMS-Data`, which you can delete.
 
 ## For developers
 

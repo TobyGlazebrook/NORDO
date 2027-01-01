@@ -21,16 +21,21 @@ internal sealed class FakeBms : IKeys, IAudioOutput
         """;
 
     private readonly byte[] _radios = new byte[1000];
+    private readonly byte[] _flight = new byte[1000];
     private readonly byte[] _strings;
 
     public FakeBms(string keyFile)
     {
-        _strings = Strings((0, @"C:\Falcon BMS 4.38\Bin\x64\Falcon BMS.exe"), (1, keyFile), (29, "F-16CM-52"));
+        _strings = Strings((0, @"C:\Falcon BMS 4.38\Bin\x64\Falcon BMS.exe"), (1, keyFile), (29, "F-16CM-52"),
+            (33, "NP:1,WP,1.0,2.0,0.0,0.0;"), (33, "NP:20,CB,1000000.0,2000000.0,0.0,0.0;"));
+        // 30 miles east of the bullseye.
+        foreach (var (at, value) in new[] { (0, 1_000_000f), (4, 2_182_284f), (8, -21_400f), (72, 4_870f), (76, 360f), (188, 4.6f) })
+            BitConverter.TryWriteBytes(_flight.AsSpan(at), value);
         InCockpit = true;
         Set(RadioName.Uhf, 251_000, on: true);
         Set(RadioName.Vhf, 126_000, on: true);
         Set(RadioName.Guard, 243_000, on: true);
-        Memory = new BmsMemory(name => !Running ? null : name == BmsMemory.RadioArea ? (byte[])_radios.Clone() : name == BmsMemory.StringArea ? _strings : null);
+        Memory = new BmsMemory(name => !Running ? null : name == BmsMemory.RadioArea ? (byte[])_radios.Clone() : name == BmsMemory.FlightArea ? _flight : name == BmsMemory.StringArea ? _strings : null);
     }
 
     public byte[] RadioBytes => _radios;

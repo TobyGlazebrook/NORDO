@@ -41,6 +41,12 @@ public class WindowsTests(ITestOutputHelper output)
         var normal = new WindowsVoice(() => new ReplySettings()).Render("Viper one two, copy");
         output.WriteLine($"{normal.Length / 48000.0:F2} seconds of speech, made in {clock.ElapsedMilliseconds} ms");
         Assert.InRange(normal.Length, 48000 / 2, 48000 * 5);
+        foreach (var fuel in new[] { "four point niner", "three point two", "two point seven" })
+        {
+            clock.Restart();
+            new WindowsVoice(() => new ReplySettings()).Render($"Viper one two, fuel {fuel}");
+            output.WriteLine($"A phrase with a live value takes {clock.ElapsedMilliseconds} ms once the voice is loaded");
+        }
         var fast = new WindowsVoice(() => new ReplySettings { Speed = 8 }).Render("Viper one two, copy");
         Assert.True(fast.Length < normal.Length);
     }

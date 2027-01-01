@@ -51,7 +51,7 @@
       <v:LabelledSlider Label="Speed" Value="{Binding Speed}" Minimum="-10" Maximum="10" />
 
       <TextBlock Classes="heading" Text="Phrases" />
-      <TextBlock Classes="note" Text="{}{callsign} becomes your callsign. For {bearing}, {range} and {altitude}, the menu asks you for the number. Urgent phrases don't wait for others to finish talking." />
+      <TextBlock Classes="note" Text="{}{callsign} becomes your callsign. For {bearing}, {range} and {altitude}, the menu asks you for the number. {fuel}, {heading}, {angels} and {bullseye} come from your jet when you press the button. Urgent phrases don't wait for others to finish talking." />
       <ItemsControl ItemsSource="{Binding Layers}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:LayerRow">

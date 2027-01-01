@@ -139,6 +139,16 @@ public sealed class PushToTalkTests : IDisposable
     }
 
     [Fact]
+    public void Fills_in_live_values_only_in_the_cockpit()
+    {
+        var filled = PhraseText.Fill("Fuel {fuel}, angels {angels}, heading {heading}, bullseye {bullseye}", name => _bms.Memory.Flight()?.Value(name));
+        Assert.Equal("Fuel 5.2, angels 21, heading 005, bullseye 090 for 30", filled.Shown);
+        Assert.Equal("Fuel five point two, angels 21, heading zero zero five, bullseye zero niner zero for 30", filled.Spoken);
+        _bms.InCockpit = false;
+        Assert.Equal(Flight.Names.Order(), PhraseText.Fill("{fuel} {angels} {heading} {bullseye}", name => _bms.Memory.Flight()?.Value(name)).Missing.Order());
+    }
+
+    [Fact]
     public void Survives_memory_that_makes_no_sense()
     {
         var random = new Random(1);
@@ -149,6 +159,7 @@ public sealed class PushToTalkTests : IDisposable
             var memory = new BmsMemory(_ => bytes);
             memory.KeyFile();
             memory.Cockpit();
+            memory.Flight();
         }
     }
 

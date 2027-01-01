@@ -23,9 +23,9 @@ Close your usual OpenFreq and run the one this builds. To keep your settings, co
 ## How it works
 
 - It's a named pipe, `OpenFreq.Companion`, that only the same Windows user can open. Nothing is opened on the network.
-- OpenFreq sends each call's sound before radio effects. Calls too weak for its default squelch aren't sent, so you don't get captions for calls you couldn't have heard.
+- OpenFreq sends each call's sound before radio effects. Calls too weak to hear aren't sent. With the squelch closed, that's anything the squelch would hide. With it open, calls are sent until the noise is louder than the speech.
 - A slow or stuck companion app never holds up OpenFreq: old messages are dropped.
-- A reply is refused if the pilot is already transmitting. If NordoBMS closes or crashes mid-reply, OpenFreq lets go of the radio.
+- A reply is refused if the pilot is already transmitting. If the pilot starts to talk during a reply, the reply stops and they carry on. If NordoBMS closes or crashes mid-reply, OpenFreq lets go of the radio.
 - The message format is described at the top of `CompanionService.cs` in the patch.
 
 The patch changes OpenFreq's files, so it's under OpenFreq's licence, MPL-2.0.

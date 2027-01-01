@@ -88,10 +88,10 @@ public sealed class AppController
             Overlay.Notify("✗ The briefing couldn't be read. See NordoBMS for why.");
     }
 
-    public void UseReplies(ISpeechVoice voice, IButtonSource buttons, CableService? cable = null)
+    public void UseReplies(ISpeechVoice voice, IButtonSource buttons, CableService? cable = null, BmsMemory? memory = null)
     {
         Cable = cable;
-        Replies = new ReplyService(this, voice, buttons);
+        Replies = new ReplyService(this, voice, buttons, memory);
     }
 
     public void Start()
