@@ -28,6 +28,7 @@ internal sealed class CallTracker : IDisposable
 
     private readonly Ear[] _ears;
     private readonly StereoLayout _layout;
+    private readonly RadioName _centred; // What a call heard equally in both ears is called.
     private readonly LeakRemover? _leakRemover;
     private readonly Action<RadioEvent> _onEvent;
     private long _nextId = 1;
@@ -35,6 +36,7 @@ internal sealed class CallTracker : IDisposable
     public CallTracker(string vadModel, StereoLayout layout, Action<RadioEvent> onEvent)
     {
         _layout = layout;
+        _centred = layout.CentredIsGuard ? RadioName.Guard : RadioName.Unknown;
         _onEvent = onEvent;
         if (layout is { Separated: true, LeakDecibels: { } leak }) _leakRemover = new LeakRemover(leak);
         var left = new Ear(vadModel, layout.Swapped ? RadioName.Vhf : RadioName.Uhf);
@@ -94,7 +96,7 @@ internal sealed class CallTracker : IDisposable
         // Judge the radio on the last moment of sound. If it's a copy of a call in the other ear, keep checking,
         // because a separate call may still start underneath it.
         var radio = Identify(ear, ear.Total - Rate / 4, ear.Total);
-        if (radio is null || (radio == RadioName.Guard && Other(ear)?.Live is { Radio: RadioName.Guard })) return;
+        if (radio is null || (radio == _centred && Other(ear)?.Live?.Radio == _centred)) return;
 
         ear.Live = new LiveCall(_nextId++, radio.Value, Math.Max(ear.Total - Rate / 4 - LeadIn, ear.LastEnd), ear.Total + FirstProgress);
         _onEvent(new CallStarted(ear.Live.Id, radio.Value));
@@ -106,15 +108,15 @@ internal sealed class CallTracker : IDisposable
         ear.LastEnd = end;
 
         var radio = Identify(ear, start, end);
-        // A Guard call plays in both ears, so whichever ear finishes first reports it.
-        var repeated = radio == RadioName.Guard && Other(ear) is { } other && start < other.LastGuardEnd && end > other.LastGuardStart;
+        // A centred call plays in both ears, so whichever ear finishes first reports it.
+        var repeated = radio == _centred && Other(ear) is { } other && start < other.LastCentredEnd && end > other.LastCentredStart;
         if (radio is null || repeated)
         {
             Cancel(ear);
             return;
         }
 
-        if (radio == RadioName.Guard) (ear.LastGuardStart, ear.LastGuardEnd) = (start, end);
+        if (radio == _centred) (ear.LastCentredStart, ear.LastCentredEnd) = (start, end);
         if (ear.Live is null)
         {
             ear.Live = new LiveCall(_nextId++, radio.Value, from, long.MaxValue);
@@ -142,7 +144,7 @@ internal sealed class CallTracker : IDisposable
         var opposite = other.Read(start, end);
         var louderBy = 20 * Math.Log10(Math.Max(Rms(own) / Math.Max(Rms(opposite), 1e-6), 1e-6));
         var similarity = Similarity(own, opposite);
-        if (similarity >= Centred && Math.Abs(louderBy) < CentredDb) return RadioName.Guard;
+        if (similarity >= Centred && Math.Abs(louderBy) < CentredDb) return _centred;
         if (similarity >= SameCall && louderBy <= -CentredDb) return null;
         return ear.Radio;
     }
@@ -201,8 +203,8 @@ internal sealed class CallTracker : IDisposable
         public LiveCall? Live { get; set; }
         public long Total { get; private set; }
         public long LastEnd { get; set; }
-        public long LastGuardStart { get; set; }
-        public long LastGuardEnd { get; set; }
+        public long LastCentredStart { get; set; }
+        public long LastCentredEnd { get; set; }
 
         /// <param name="channel">Null mixes both channels together.</param>
         public void Accept(ReadOnlySpan<short> stereo, int? channel)

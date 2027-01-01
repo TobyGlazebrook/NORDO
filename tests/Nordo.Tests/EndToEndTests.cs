@@ -40,6 +40,15 @@ public class EndToEndTests
     }
 
     [Fact]
+    public void Does_not_call_a_centred_call_Guard_when_it_might_not_be()
+    {
+        Assert.SkipWhen(Folder is null, "NORDO_MODELS is not set.");
+        var (captions, _) = Caption(Sample(), new StereoLayout(true, CentredIsGuard: false));
+        var finals = captions.Where(c => c.State == CaptionState.Final).OrderBy(c => c.Id);
+        Assert.Equal("UVUUV?VUV", string.Concat(finals.Select(c => c.Radio == RadioName.Unknown ? '?' : c.Radio.ToString()[0])));
+    }
+
+    [Fact]
     public void Does_not_guess_the_radio_when_they_are_mixed()
     {
         Assert.SkipWhen(Folder is null, "NORDO_MODELS is not set.");

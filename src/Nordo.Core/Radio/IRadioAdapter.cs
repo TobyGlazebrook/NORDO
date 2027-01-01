@@ -23,7 +23,8 @@ public interface IRadioAdapter : IDisposable
 /// <param name="Separated">False when every radio plays in both ears.</param>
 /// <param name="Swapped">True when UHF is on the right.</param>
 /// <param name="LeakDecibels">How much quieter a call is in the wrong ear. Null when there is no leak to remove.</param>
-public sealed record StereoLayout(bool Separated, bool Swapped = false, double? LeakDecibels = null)
+/// <param name="CentredIsGuard">False when a call in both ears could be something else, so it isn't given a name.</param>
+public sealed record StereoLayout(bool Separated, bool Swapped = false, double? LeakDecibels = null, bool CentredIsGuard = true)
 {
     public static readonly StereoLayout Mixed = new(false);
 

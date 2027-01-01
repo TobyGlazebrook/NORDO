@@ -2,6 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using System.Runtime.InteropServices;
 using SherpaOnnx;
 
 namespace Nordo.Core.Speech;
@@ -81,6 +82,22 @@ public sealed class ParakeetRecognizer : IRecognizer
         using var stream = _recognizer.CreateStream();
         stream.AcceptWaveform(16_000, audio);
         _recognizer.Decode(stream);
-        return stream.Result.Text.Trim();
+
+        // The .NET wrapper leaves out when each piece was said, so read the library's JSON.
+        var json = SherpaOnnxGetOfflineStreamResultAsJson(stream.Handle);
+        try
+        {
+            return NumberSpacing.ReadText(Marshal.PtrToStringUTF8(json) ?? "{}");
+        }
+        finally
+        {
+            SherpaOnnxDestroyOfflineStreamResultJson(json);
+        }
     }
+
+    [DllImport("sherpa-onnx-c-api")]
+    private static extern IntPtr SherpaOnnxGetOfflineStreamResultAsJson(IntPtr stream);
+
+    [DllImport("sherpa-onnx-c-api")]
+    private static extern void SherpaOnnxDestroyOfflineStreamResultJson(IntPtr json);
 }

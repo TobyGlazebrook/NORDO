@@ -89,8 +89,13 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
 
     private (StereoLayout Layout, string? Problem) Layout(int processId)
     {
-        // OpenFreq has its own pan settings, which haven't been measured, so its radios aren't labelled yet.
-        if (settings.VoiceClient != VoiceClient.Ivc || Bms is not { } bms) return (StereoLayout.Mixed, null);
+        if (settings.VoiceClient == VoiceClient.OpenFreq)
+        {
+            var layout = OpenFreqSettings.ReadLayout(ProgramFolder(processId));
+            return (layout, layout.Separated ? null
+                : "Captions can't show which radio a call came from. In OpenFreq's settings, move Radio 1 Pan fully left and Radio 2 Pan fully right. Then turn captions off and on here.");
+        }
+        if (Bms is not { } bms) return (StereoLayout.Mixed, null);
 
         DateTime? started = null;
         try
@@ -100,6 +105,19 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
         return ChooseLayout(IvcSettings.ReadLayout(bms.IvcSettingsFile), File.GetLastWriteTimeUtc(bms.IvcSettingsFile), started);
+    }
+
+    private static string? ProgramFolder(int processId)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            return Path.GetDirectoryName(process.MainModule?.FileName);
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
     }
 
     /// <summary>IVC reads its settings only when it starts, so a later change can't be trusted: every call would look like Guard.</summary>

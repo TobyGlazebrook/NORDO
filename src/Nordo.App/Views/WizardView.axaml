@@ -49,10 +49,10 @@
             <StackPanel><TextBlock Text="IVC" FontWeight="SemiBold" /><TextBlock Text="The voice client that comes with Falcon BMS. Captions show which radio each call is on." /></StackPanel>
           </RadioButton>
           <RadioButton GroupName="client" IsChecked="{Binding UseOpenFreq}">
-            <StackPanel><TextBlock Text="OpenFreq" FontWeight="SemiBold" /><TextBlock Text="Not tested yet. Captions can't show which radio each call is on." /></StackPanel>
+            <StackPanel><TextBlock Text="OpenFreq" FontWeight="SemiBold" /><TextBlock Text="Not tested in a mission yet. To show which radio each call is on, set Radio 1 Pan fully left and Radio 2 Pan fully right in OpenFreq's settings. Guard calls show as UHF." /></StackPanel>
           </RadioButton>
           <StackPanel Spacing="6" IsVisible="{Binding UseOpenFreq}" Margin="28,0,0,0">
-            <TextBlock Text="OpenFreq's process name, as shown on the Details tab of Task Manager" />
+            <TextBlock Text="OpenFreq's program name. Only change this if yours has been renamed." />
             <TextBox Text="{Binding OpenFreqProcess}" AutomationProperties.Name="OpenFreq process name" />
           </StackPanel>
           <TextBlock Classes="note" Text="You can change this later by running setup again." />

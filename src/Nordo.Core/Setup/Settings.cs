@@ -4,6 +4,7 @@
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Nordo.Core.Bms;
 
 namespace Nordo.Core.Setup;
 
@@ -34,7 +35,7 @@ public sealed record Settings
     public bool SetupComplete { get; init; }
     public string? BmsFolder { get; init; }
     public VoiceClient VoiceClient { get; init; } = VoiceClient.Ivc;
-    public string OpenFreqProcess { get; init; } = "OpenFreq";
+    public string OpenFreqProcess { get; init; } = OpenFreqSettings.ProcessName;
     /// <summary>The "offset" line Nordo replaced in IVC's settings. Empty if there wasn't one; null if nothing was changed.</summary>
     public string? IvcOriginalOffset { get; init; }
     public bool UseBriefing { get; init; } = true;
@@ -52,6 +53,8 @@ public sealed record Settings
     public Settings Checked() => this with
     {
         Version = CurrentVersion,
+        // Version 0.1.0 guessed the name wrongly.
+        OpenFreqProcess = OpenFreqProcess == "OpenFreq" ? OpenFreqSettings.ProcessName : OpenFreqProcess,
         Threads = Math.Clamp(Threads, 1, 8),
         Overlay = Overlay with
         {

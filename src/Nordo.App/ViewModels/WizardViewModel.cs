@@ -177,12 +177,15 @@ public sealed partial class WizardViewModel : ObservableObject
         {
             BmsFolder = SelectedInstall?.Folder,
             VoiceClient = UseIvc ? VoiceClient.Ivc : VoiceClient.OpenFreq,
-            OpenFreqProcess = Path.GetFileNameWithoutExtension(OpenFreqProcess.Trim()) is { Length: > 0 } name ? name : s.OpenFreqProcess,
+            OpenFreqProcess = ProgramName(OpenFreqProcess) is { Length: > 0 } name ? name : s.OpenFreqProcess,
         });
         if (Step != WizardStep.Overlay) return;
         _app.Overlay.IsMoving = false;
         _app.Overlay.Clear();
     }
+
+    private static string ProgramName(string typed) =>
+        typed.Trim() is var name && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
 
     private async void Enter()
     {
