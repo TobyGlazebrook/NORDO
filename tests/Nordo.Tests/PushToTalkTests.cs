@@ -202,13 +202,14 @@ public sealed class PushToTalkTests : IDisposable
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 }
 
-internal sealed class FakeSounds : ISoundDevices
+/// <param name="output">Where sound goes, or null to throw it away.</param>
+internal sealed class FakeSounds(IAudioOutput? output = null) : ISoundDevices
 {
     public Dictionary<AudioDirection, IReadOnlyList<string>> Names { get; } = [];
     public short Loudness { get; set; }
 
     IReadOnlyList<string> ISoundDevices.Names(AudioDirection direction) => Names[direction];
-    public IAudioOutput? Playback(string name) => new Silent();
+    public IAudioOutput? Playback(string name) => output ?? new Silent();
 
     public async Task<short[]> RecordAsync(string name, Func<Task> during)
     {

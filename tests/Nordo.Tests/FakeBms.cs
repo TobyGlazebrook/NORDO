@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Text;
 using Nordo.Core.Bms;
 using Nordo.Core.Radio;
@@ -99,5 +100,30 @@ internal sealed class FakeBms : IKeys, IAudioOutput
             area.Write(Encoding.Latin1.GetBytes(text + "\0"));
         }
         return area.ToArray();
+    }
+}
+
+/// <summary>A program called IVC Client that does nothing for a minute.</summary>
+internal sealed class FakeIvc : IDisposable
+{
+    private readonly Process _process;
+
+    private FakeIvc(Process process) => _process = process;
+
+    public static FakeIvc Start(string folder)
+    {
+        var (source, name, arguments) = OperatingSystem.IsWindows()
+            ? (Path.Combine(Environment.SystemDirectory, "ping.exe"), "IVC Client.exe", "-n 60 127.0.0.1")
+            : ("/bin/sleep", "IVC Client", "60");
+        var copy = Path.Combine(folder, name);
+        File.Copy(source, copy);
+        return new FakeIvc(Process.Start(new ProcessStartInfo(copy, arguments) { CreateNoWindow = true })!);
+    }
+
+    public void Dispose()
+    {
+        _process.Kill();
+        _process.WaitForExit();
+        _process.Dispose();
     }
 }

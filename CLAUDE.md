@@ -44,5 +44,6 @@ The spike, from `spike/`:
 - sherpa-onnx 2.0.4 needs a separate step to turn text into phonemes for Piper voices. Consider Windows voices first for spoken replies.
 - Captions while someone is still talking: re-transcribing the call so far gives first words about 0.95 seconds after speech starts. Every 0.5 seconds kept two threads busy 68% of the time in a container. Every second changed fewer words already on screen (55 rather than 91 on one clip), so the app does that and shows unfinished words differently.
 - Parakeet's confidence scores don't pick out its mistakes: below 0.5 they caught 28 of 93 wrong words but also marked 83 of 433 right ones. So the app doesn't mark uncertain words.
+- Matching speakers by voice isn't reliable on radio audio: on synthetic voices with radio-style filtering, the best of four models gave the right colour 82-96% of the time and coloured only 22-41% of calls. So IVC captions don't show who is talking.
 - Peak memory was about 890 MB, measured on Linux.
 - Parakeet writes "180, 25" as "18025", losing the gap between bearing and range. `NumberSpacing` puts a comma after the third digit when that's where the speaker paused longest. It separated all four examples found, but only on synthetic speech, and left "09542" joined in a test with overlapping calls.

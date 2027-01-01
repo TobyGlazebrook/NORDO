@@ -282,6 +282,43 @@ public sealed class AppTests : IDisposable
         Assert.Equal("Seen", replies.Layers[0].Name);
     }, TestContext.Current.CancellationToken);
 
+    /// <summary>With IVC and no captions: from typing a reply to BMS's key and the cable.</summary>
+    [Fact]
+    public Task Replies_go_through_IVC() => Session.Dispatch(async () =>
+    {
+        var keys = Path.Combine(_folder, "BMS - Mine.key");
+        await File.WriteAllTextAsync(keys, FakeBms.Keys);
+        var bms = new FakeBms(keys);
+        var app = Create();
+        app.UseReplies(new FakeVoice(), new FakeButtons(), new CableService(() => app.Settings.Replies, new FakeSounds(bms)
+        {
+            Names = { [AudioDirection.Playback] = ["CABLE Input (VB-Audio Virtual Cable)"], [AudioDirection.Recording] = ["CABLE Output (VB-Audio Virtual Cable)"] },
+        }, bms.Memory, bms, () => true), bms.Memory);
+        var replies = new RepliesViewModel(app);
+        Assert.Equal("Spoken replies are off.", replies.Status);
+        replies.Enabled = true;
+        Assert.Equal("Waiting for IVC to start.", replies.Status);
+
+        using var ivc = FakeIvc.Start(_folder);
+        await Until(() => app.Replies!.Connected);
+        Assert.StartsWith("✓ IVC is running", replies.Status);
+        Assert.True(replies.NeedsCable);
+        replies.Typed = "Fuel {fuel}";
+        replies.SendVhfCommand.Execute(null);
+        await Until(() => app.Overlay.Replies is [{ Update.State: ReplyState.Sent }]);
+        Assert.Equal("✓ Sent on VHF: Fuel 5.2", app.Overlay.Replies[0].Text);
+        Assert.Equal(0x58, Assert.Single(bms.Pressed).Code);
+        Assert.Equal(FakeVoice.Length, bms.Played);
+
+        bms.InCockpit = false;
+        replies.Typed = "Hello";
+        replies.SendUhfCommand.Execute(null);
+        await Until(() => app.Overlay.Replies.Count == 2 && app.Overlay.Replies[1].Update.State == ReplyState.Failed);
+        Assert.EndsWith("Replies only work in the cockpit.", app.Overlay.Replies[1].Text);
+        await app.QuitAsync();
+        return true;
+    }, TestContext.Current.CancellationToken);
+
     /// <summary>The page for VR shows the same things as the overlay.</summary>
     [Fact]
     public Task The_caption_page_shows_the_overlay() => Session.Dispatch(async () =>

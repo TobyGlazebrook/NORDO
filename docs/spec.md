@@ -69,6 +69,8 @@ C8 is built: the app reads the radios from BMS, or from the modified OpenFreq. I
 
 Voice matching needs a second or two of speech. Short calls such as “copy” and overlapping calls will often stay neutral.
 
+**Voice matching on IVC isn't built, because it wasn't accurate enough.** Four speaker-recognition models were tried on 24 synthetic voices in simulated missions with six pilots. On clean speech the best gave the right colour 96% of the time. With radio-style filtering and noise it fell to between 82% and 96% on voices it hadn't been tuned on, and coloured only 22-41% of calls. The release target is 95%. Real voices may do better or worse, so try again once there are real recordings. First check whether IVC's `radio-log.txt` names who is talking, which would be exact.
+
 ### Spoken replies
 
 | ID | Requirement |

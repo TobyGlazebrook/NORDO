@@ -60,9 +60,10 @@ $data = Join-Path $env:LOCALAPPDATA 'NordoBMS-Data'
 $bms = Join-Path $env:RUNNER_TEMP 'Falcon BMS 4.38'
 $ini = Join-Path $bms 'Bin\x64\IVC\IVC Client.ini'
 New-Item -ItemType Directory -Force (Split-Path $ini), (Join-Path $bms 'User'), (Join-Path $data 'models') | Out-Null
-[IO.File]::WriteAllText($ini, "tone = 0`r`noffset = 2`r`n")
+[IO.File]::WriteAllText($ini, "tone = 0`r`noffset = 2`r`ncapture = CABLE Output (VB-Audio Virtual Cable)`r`n")
 'x' | Set-Content (Join-Path $data 'models\part.bin')
-@{ version = 1; setupComplete = $true; bmsFolder = $bms; ivcOriginalOffset = '#offset = 0' } | ConvertTo-Json | Set-Content (Join-Path $data 'settings.json')
+@{ version = 1; setupComplete = $true; bmsFolder = $bms; ivcOriginalOffset = '#offset = 0'
+   ivcMicrophone = @{ value = 'CABLE Output (VB-Audio Virtual Cable)'; original = 'capture = Headset' } } | ConvertTo-Json | Set-Content (Join-Path $data 'settings.json')
 
 Start-Process $Setup -ArgumentList '--silent' -Wait
 $exe = Join-Path $env:LOCALAPPDATA 'NordoBMS\current\NordoBMS.exe'
@@ -150,5 +151,5 @@ Get-Content (Join-Path $data 'nordo.log')
 
 Start-Process (Join-Path $env:LOCALAPPDATA 'NordoBMS\Update.exe') -ArgumentList '--uninstall', '--silent' -Wait
 Wait-For 'the app to be removed' { -not (Test-Path $exe) } | Out-Null
-Assert-That "uninstalling put IVC's settings back" ([IO.File]::ReadAllText($ini) -eq "tone = 0`r`n#offset = 0`r`n")
+Assert-That "uninstalling put IVC's settings back" ([IO.File]::ReadAllText($ini) -eq "tone = 0`r`n#offset = 0`r`ncapture = Headset`r`n")
 Assert-That 'uninstalling removed the speech model' (-not (Test-Path (Join-Path $data 'models')))

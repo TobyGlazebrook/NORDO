@@ -10,8 +10,10 @@ using Nordo.App;
 using Nordo.App.Platform;
 using Nordo.Core.Audio;
 using Nordo.Core.Bms;
+using Nordo.Core.Captions;
 using Nordo.Core.Radio;
 using Nordo.Core.Replies;
+using Nordo.Core.Setup;
 using Nordo.Core.Speech;
 using Vortice.DirectInput;
 using Xunit;
@@ -184,13 +186,39 @@ public class WindowsTests(ITestOutputHelper output)
         Assert.True(result.Passed);
     }
 
+    /// <summary>A whole captions session with IVC, apart from IVC and BMS themselves.</summary>
+    [Fact]
+    public async Task IVC_pilots_are_told_when_a_radio_is_off()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
+        Assert.SkipWhen(EndToEndTests.Folder is null, "NORDO_MODELS is not set.");
+        var models = new ModelStore(EndToEndTests.Folder, new HttpClient { Timeout = Timeout.InfiniteTimeSpan });
+        if (!models.Ready) await models.EnsureAsync(new Progress<DownloadProgress>(), Stop);
+        var folder = Directory.CreateTempSubdirectory().FullName;
+        var bms = new FakeBms("a.key");
+        using var ivc = FakeIvc.Start(folder);
+        SessionStatus? status = null;
+        var session = new CaptionSession(new Settings(), models, new Log(Path.Combine(folder, "nordo.log")), memory: bms.Memory);
+        session.StatusChanged += s => status = s;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Stop);
+        var running = session.RunAsync(stop.Token);
+        await Until(() => status is { State: SessionState.Listening });
+        Assert.Null(status!.Warning);
+        bms.Set(RadioName.Uhf, 9999, on: false);
+        await Until(() => status.Warning?.Contains("UHF radio is switched off") == true);
+        bms.Set(RadioName.Uhf, 251_000, on: true);
+        await Until(() => status.Warning is null);
+        await stop.CancelAsync();
+        await running;
+    }
+
     private static CancellationToken Stop => TestContext.Current.CancellationToken;
 
     private static string Program => Path.Combine(AppContext.BaseDirectory, "NordoBMS.exe");
 
     private static async Task Until(Func<bool> ready)
     {
-        for (var i = 0; i < 200 && !ready(); i++) await Task.Delay(25);
+        for (var i = 0; i < 800 && !ready(); i++) await Task.Delay(25);
         Assert.True(ready());
     }
 
