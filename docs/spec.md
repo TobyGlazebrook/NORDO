@@ -149,6 +149,10 @@ flowchart TD
 
 The generic adapter also captions any other voice app the user picks, such as Discord, for other games. That gives captions only: there are no radio labels, speakers, briefing or spoken replies, and setup skips those steps. Apps that run as several processes with one name are captured from the one that started first, which includes the rest. Voice chat built into a game can be chosen too, but the game's own sound comes with it. If the game can play voice chat to a device of its own, listening to that device (`VoiceClient.Device`) keeps the rest of the game out. It works like any other voice app otherwise, and waits if the device is unplugged. Device names stay out of the log and diagnostics, because they can hold their owner's name.
 
+SimpleRadio (SRS), for DCS World, has an adapter of its own (`SrsAdapter`). The words come from the client's sound, as with the generic adapter. The radio, frequency and speaker come from the JSON that SRS sends to UDP port 7082 on the same PC about five times a second, for cockpit panels. Versions up to 2.5.0 and from 2.5.100 use different shapes, and both are read. SRS plays everyone together, so overlapping calls are garbled, and a call that two people shared much of is left without a name or radio.
+
+Joining the SRS server as a second client was considered instead. It would give each speaker's clean sound, as with OpenFreq. But NordoBMS would appear on other people's servers, have to claim a side, and hear calls the pilot's radio couldn't reach, so it isn't done. Spoken replies would need SRS's push-to-talk key and a virtual audio cable, as with IVC, and aren't built.
+
 The generic adapter works with either client, so both are supported from the first release. The OpenFreq adapter adds what that client can offer on top.
 
 ### Adapter capabilities

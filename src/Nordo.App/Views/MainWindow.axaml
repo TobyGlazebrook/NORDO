@@ -45,7 +45,14 @@
             <TextBlock Text="2. Run BMS in a window or borderless. Captions can't appear over exclusive full screen." />
             <TextBlock Text="3. Keep both radios switched on and turned up in the cockpit. NordoBMS captions what your voice client plays." />
             </StackPanel>
-            <StackPanel Spacing="14" IsVisible="{Binding !UsesBms}">
+            <StackPanel Spacing="14" IsVisible="{Binding UsesSrs}">
+              <TextBlock Classes="heading" Text="Before you fly" />
+              <TextBlock Text="1. Run DCS in a window or borderless. Captions can't appear over exclusive full screen." />
+              <TextBlock Text="2. Connect SimpleRadio and keep your radios turned up. NordoBMS captions what it plays." />
+              <TextBlock Text="3. To see who is talking, leave Show Transmitter Name on in SimpleRadio. The server has to allow names too, and it hides them unless its owner turns them on." />
+              <TextBlock Text="4. When people talk over each other, expect mistakes. Captions then leave out the name, or the radio too." />
+            </StackPanel>
+            <StackPanel Spacing="14" IsVisible="{Binding UsesOther}">
               <TextBlock Classes="heading" Text="Before you play" />
               <TextBlock Text="1. Run your game in a window or borderless. Captions can't appear over exclusive full screen." />
               <TextBlock Text="2. Keep voice chat turned up and not muted. NordoBMS captions everything the app or sound device you chose plays, including any videos or music with words." />

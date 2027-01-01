@@ -14,13 +14,14 @@ public sealed record Speaker(string Id, string Name);
 public abstract record RadioEvent(long CallId);
 
 /// <param name="Speaker">Null when the voice client can't say who it is.</param>
-public sealed record CallStarted(long CallId, RadioName Radio, Speaker? Speaker = null) : RadioEvent(CallId);
+/// <param name="RadioLabel">What to call the radio on screen, when the client has more to say than <paramref name="Radio"/>.</param>
+public sealed record CallStarted(long CallId, RadioName Radio, Speaker? Speaker = null, string? RadioLabel = null) : RadioEvent(CallId);
 
 /// <param name="Audio">16 kHz mono, from the start of the call until now.</param>
 public sealed record CallProgress(long CallId, float[] Audio) : RadioEvent(CallId);
 
 /// <param name="Radio">May differ from <see cref="CallStarted.Radio"/>, because the whole call gives a surer answer.</param>
-public sealed record CallEnded(long CallId, RadioName Radio, float[] Audio, Speaker? Speaker = null) : RadioEvent(CallId);
+public sealed record CallEnded(long CallId, RadioName Radio, float[] Audio, Speaker? Speaker = null, string? RadioLabel = null) : RadioEvent(CallId);
 
 /// <summary>It turned out not to be speech, or was a copy of a call on another radio.</summary>
 public sealed record CallCancelled(long CallId) : RadioEvent(CallId);

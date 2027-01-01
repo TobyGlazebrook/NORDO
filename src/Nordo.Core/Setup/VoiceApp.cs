@@ -11,16 +11,18 @@ namespace Nordo.Core.Setup;
 /// <param name="Process">Its program name, without .exe.</param>
 public sealed record VoiceApp(string Process, string Name)
 {
+    public const string Srs = "SR-ClientRadio";
+
     private static readonly VoiceApp[] Known =
     [
         new("Discord", "Discord"), new("DiscordPTB", "Discord PTB"), new("DiscordCanary", "Discord Canary"),
         new("ts3client_win64", "TeamSpeak 3"), new("TeamSpeak", "TeamSpeak"), new("mumble", "Mumble"),
-        new("SR-ClientRadio", "SimpleRadio (SRS)"),
+        new(Srs, "SimpleRadio"),
     ];
 
     // Parts of Windows that have a window, and voice clients with a choice of their own.
     private static readonly HashSet<string> Hidden = new(StringComparer.OrdinalIgnoreCase)
-        { "explorer", "ApplicationFrameHost", "TextInputHost", "SystemSettings", "ShellExperienceHost", "IVC Client", "OpenFreq.Client", "NordoBMS" };
+        { "explorer", "ApplicationFrameHost", "TextInputHost", "SystemSettings", "ShellExperienceHost", "IVC Client", "OpenFreq.Client", Srs, "NordoBMS" };
 
     public static VoiceApp For(string process) =>
         Known.FirstOrDefault(k => k.Process.Equals(process, StringComparison.OrdinalIgnoreCase)) ?? new VoiceApp(process, process);

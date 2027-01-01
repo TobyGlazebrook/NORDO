@@ -49,7 +49,7 @@ public sealed class CaptionPipeline : IDisposable
             {
                 case CallStarted started:
                     _live[started.CallId] = started;
-                    _onCaption(new Caption(started.CallId, started.Radio, CaptionState.Receiving, [], started.Speaker));
+                    _onCaption(new Caption(started.CallId, started.Radio, CaptionState.Receiving, [], started.Speaker, started.RadioLabel));
                     break;
                 case CallProgress progress when _showPartial && _live.ContainsKey(progress.CallId):
                     _progress[progress.CallId] = progress; // Only the newest matters.
@@ -109,7 +109,7 @@ public sealed class CaptionPipeline : IDisposable
             if (ended is not null)
             {
                 var words = _marker.Mark(_recognizer.Transcribe(ended.Audio, final: true));
-                _onCaption(new Caption(ended.CallId, ended.Radio, words.Count > 0 ? CaptionState.Final : CaptionState.NotUnderstood, words, ended.Speaker));
+                _onCaption(new Caption(ended.CallId, ended.Radio, words.Count > 0 ? CaptionState.Final : CaptionState.NotUnderstood, words, ended.Speaker, ended.RadioLabel));
             }
             else if (progress is not null)
             {
@@ -118,7 +118,7 @@ public sealed class CaptionPipeline : IDisposable
                 {
                     // The call may have ended or been cancelled meanwhile.
                     if (words.Count > 0 && _live.TryGetValue(progress.CallId, out var started))
-                        _onCaption(new Caption(progress.CallId, started.Radio, CaptionState.Partial, words, started.Speaker));
+                        _onCaption(new Caption(progress.CallId, started.Radio, CaptionState.Partial, words, started.Speaker, started.RadioLabel));
                 }
             }
         }

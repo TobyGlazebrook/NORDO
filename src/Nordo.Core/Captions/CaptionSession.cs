@@ -199,7 +199,13 @@ public sealed class CaptionSession(Settings settings, ModelStore models, Log log
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Listening to a voice client needs Windows.");
         var (layout, problem) = processId is { } played ? Layout(played) : (StereoLayout.Mixed, null);
         IAudioSource source = processId is { } process ? new ProcessLoopback(process) : new DeviceLoopback(settings.ListenDevice);
-        return (new GenericAdapter(recorder is null ? source : new RecordedSource(source, recorder), models.Vad, layout), layout, problem);
+        if (recorder is not null) source = new RecordedSource(source, recorder);
+        if (settings.VoiceClient != VoiceClient.Srs) return (new GenericAdapter(source, models.Vad, layout), layout, problem);
+
+        var heard = new SrsTransmissions();
+        var feed = SrsFeed.TryOpen(heard);
+        return (new SrsAdapter(source, models.Vad, heard, feed), layout, feed is not null ? null
+            : $"Captions can't show which radio a call is on or who is talking, because another program is using SimpleRadio's port for cockpit panels ({SrsFeed.Port}). Close it, then turn captions off and on here.");
     }
 
     private (StereoLayout Layout, string? Problem) Layout(int processId)

@@ -30,7 +30,7 @@ public sealed class AppController
         Models = models;
         Log = log;
         Settings = store.Load();
-        Overlay = new OverlayViewModel(Settings.Overlay) { ShowRadios = Settings.UsesBms };
+        Overlay = new OverlayViewModel(Settings.Overlay) { ShowRadios = Settings.ShowsRadios };
         Page = new CaptionPage(Overlay, log.Write);
         Recorder.Changed += problem => Dispatcher.UIThread.Post(() =>
         {
@@ -66,7 +66,7 @@ public sealed class AppController
         Settings = change(Settings).Checked();
         _store.Save(Settings);
         Overlay.Settings = Settings.Overlay;
-        Overlay.ShowRadios = Settings.UsesBms;
+        Overlay.ShowRadios = Settings.ShowsRadios;
         Replies?.Apply();
     }
 
