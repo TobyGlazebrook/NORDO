@@ -66,6 +66,7 @@ New-Item -ItemType Directory -Force (Split-Path $ini), (Join-Path $bms 'User'), 
    ivcMicrophone = @{ value = 'CABLE Output (VB-Audio Virtual Cable)'; original = 'capture = Headset'; file = $ini } } | ConvertTo-Json | Set-Content (Join-Path $data 'settings.json')
 
 function Get-InstalledVersion { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\NordoBMS').DisplayVersion }
+function Get-PackageVersion { ([xml](Get-Content (Join-Path $env:LOCALAPPDATA 'NordoBMS\current\sq.version') -Raw)).package.metadata.version }
 $exe = Join-Path $env:LOCALAPPDATA 'NordoBMS\current\NordoBMS.exe'
 Start-Process $Older -ArgumentList '--silent' -Wait
 Assert-That 'the installer put the app in place' (Test-Path $exe)
@@ -76,7 +77,9 @@ $running = Start-Process $exe -PassThru
 Wait-For 'the older version to open' { [Win]::FindWindow([NullString]::Value, 'NordoBMS') -ne 0 } | Out-Null
 Start-Process $Setup -ArgumentList '--silent' -Wait
 Assert-That 'the installer closed the running version' $running.HasExited
-Assert-That "Windows lists the new version ($(Get-InstalledVersion))" ((Get-InstalledVersion) -eq $Version)
+Assert-That "the new version is in place ($(Get-PackageVersion))" ((Get-PackageVersion) -eq $Version)
+# The installer leaves out the part after the dash here.
+Assert-That "Windows lists the new version ($(Get-InstalledVersion))" ((Get-InstalledVersion) -eq $Version.Split('-')[0])
 Assert-That 'only one version is installed' (@(Get-ChildItem $env:LOCALAPPDATA -Directory -Filter 'NordoBMS*' | Where-Object Name -ne 'NordoBMS-Data').Count -eq 1)
 $kept = Get-Content (Join-Path $data 'settings.json') -Raw | ConvertFrom-Json
 Assert-That 'updating kept the settings' ($kept.setupComplete -and $kept.bmsFolder -eq $bms -and $kept.ivcOriginalOffset -eq '#offset = 0')
