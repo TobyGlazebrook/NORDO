@@ -17,7 +17,9 @@ Run these from `spike/`:
 
 ## What the spike has shown so far
 
-- Windows audio capture (`spike/src/ProcessLoopback.cs`) works: it captioned all nine sample calls played in VLC, with the right radio labels and captions about 0.5 seconds after each call ended. Music playing in another app was not captured. It has not been tested with IVC or with BMS running.
+- Windows audio capture (`spike/src/ProcessLoopback.cs`) works: it captioned all nine sample calls played in VLC, with the right radio labels and captions about 0.5 seconds after each call ended. Music playing in another app was not captured. It has not been tested with BMS running.
+- IVC capture works too. One person read the 12 lines of `spike/samples/ivc-script.txt`, and biased Parakeet got 42 of 45 callsigns and digits (11 of 13 callsigns), by hand count from the live output. One voice, no BMS, so not proof of the 90% target.
+- **Radio separation on IVC is not working yet:** every call in that test was CENTRE with 0 dB between the ears, including UHF and VHF lines. VLC on the same PC kept its stereo, so suspect IVC's settings first.
 - Recognition and radio splitting were tested on synthetic audio only. Parakeet and Whisper small both scored 89%: 37 of 38 digits, but only 5 of 9 callsigns; Parakeet was about five times faster.
 - Biasing Parakeet towards the callsign list raised callsigns from 5 to 7 of 9 on the same clip. Strength 1.5 invented none; 3 invented one when the list held unused callsigns, and 5 invented many.
 - `--briefing` takes callsigns from a printed BMS briefing. On synthetic calls using that mission's names, biasing raised callsigns from 24-33% to 63-67% with radio-style filtering, and invented none.
