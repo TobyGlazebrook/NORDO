@@ -31,7 +31,7 @@
 
   function line(call, showRadio) {
     const shown = part("p", "");
-    if (showRadio) shown.append(part("b", names[call.radio], call.radio));
+    if (showRadio) shown.append(part("b", call.radioLabel || names[call.radio], call.radio));
     if (call.speaker) shown.append(part("b", call.speaker + ":", "speaker" + call.speakerColour % 4));
     if (call.state === "receiving") shown.append(part("span", "● receiving…", call.radio));
     else if (call.state === "notUnderstood") shown.append(part("i", "(call not understood)", "quiet"));

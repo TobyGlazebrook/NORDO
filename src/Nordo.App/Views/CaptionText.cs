@@ -80,7 +80,7 @@ public sealed class CaptionText : TextBlock
             RadioName.Guard => ("GUARD", Guard),
             _ => ("RADIO", Unknown),
         };
-        if (ShowRadio) inlines.Add(new Run(name + "  ") { Foreground = colour, FontWeight = FontWeight.Bold });
+        if (ShowRadio) inlines.Add(new Run((caption.RadioLabel ?? name) + "  ") { Foreground = colour, FontWeight = FontWeight.Bold });
         if (caption.Speaker is { } speaker)
             inlines.Add(new Run(speaker.Name + ":  ") { Foreground = Speakers[SpeakerColour % Speakers.Length], FontWeight = FontWeight.Bold });
 

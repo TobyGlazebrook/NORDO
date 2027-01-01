@@ -66,6 +66,20 @@ public class CaptionTests
     }
 
     [Fact]
+    public void A_radio_or_speaker_learned_mid_call_is_shown_at_once()
+    {
+        var captions = Run(new Fake("x"), p =>
+        {
+            p.Accept(new CallStarted(1, RadioName.Unknown));
+            p.Accept(new CallIdentified(1, RadioName.Uhf, new Speaker("v", "Viper 2"), "R1 251.000"));
+            p.Accept(new CallIdentified(2, RadioName.Uhf, null, null)); // Not a call it knows.
+            p.Accept(new CallCancelled(1));
+        }, out _);
+        Assert.Equal([(CaptionState.Receiving, null, null), (CaptionState.Receiving, "R1 251.000", "Viper 2")],
+            captions.Select(c => (c.State, c.RadioLabel, c.Speaker?.Name)));
+    }
+
+    [Fact]
     public void A_cancelled_call_is_removed()
     {
         Run(new Fake("x"), p =>

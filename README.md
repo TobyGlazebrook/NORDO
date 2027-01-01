@@ -8,7 +8,9 @@ It can also speak for you: press a button, choose a phrase, and it says it on th
 
 ## Other games
 
-NordoBMS is made for Falcon BMS, but it can also caption another voice app, such as Discord, TeamSpeak or SimpleRadio. Choose **Another voice app** in setup. It shows captions only: it can't show who is talking or which radio a call is on, and it can't speak for you. It hasn't been tested with a real conversation yet, and it was tuned for short radio calls in English, so expect more mistakes in casual chat.
+**DCS World with SimpleRadio (SRS):** choose **SimpleRadio (SRS)** in setup. Captions show the radio and its frequency, and who is talking if the server allows names (servers hide them unless the owner turns them on). NordoBMS reads what SimpleRadio already shares with cockpit panels on your PC. It doesn't change SimpleRadio or join the server. It can't speak for you there yet, and hasn't been tested in a real mission. Only one program can use that information at a time, so a cockpit panel program that reads SimpleRadio on port 7082 won't work alongside it.
+
+**Anything else:** NordoBMS can also caption another voice app, such as Discord or TeamSpeak. Choose **Another voice app** in setup. It shows captions only: it can't show who is talking or which radio a call is on, and it can't speak for you. It hasn't been tested with a real conversation yet, and it was tuned for short radio calls in English, so expect more mistakes in casual chat.
 
 Some games let you choose which sound device voice chat plays to. If yours does, choose **A sound device** in setup instead, which keeps the game's other sound out of the captions:
 

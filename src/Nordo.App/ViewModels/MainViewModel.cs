@@ -45,6 +45,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>False when listening to another voice app, which hides what only works with BMS.</summary>
     public bool UsesBms => _app.Settings.UsesBms;
+    public bool UsesSrs => _app.Settings.VoiceClient == VoiceClient.Srs;
+    public bool UsesOther => !UsesBms && !UsesSrs;
 
     [ObservableProperty]
     public partial string StatusTitle { get; set; } = "";
@@ -118,6 +120,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Wizard = null;
         OnPropertyChanged(nameof(UsesBms));
+        OnPropertyChanged(nameof(UsesSrs));
+        OnPropertyChanged(nameof(UsesOther));
         Settings.Reload();
         Replies.Reload();
         if (!_app.IsRunning) _app.Start();

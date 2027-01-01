@@ -133,6 +133,44 @@ public sealed class AppTests : IDisposable
     }, TestContext.Current.CancellationToken);
 
     [Fact]
+    public Task SimpleRadio_shows_the_frequency_and_speaker() => Session.Dispatch(async () =>
+    {
+        var app = Create();
+        var main = new MainViewModel(app);
+        var window = new MainWindow(app) { DataContext = main };
+        window.Show();
+        var finished = false;
+        var wizard = new WizardViewModel(app, () => finished = true, () => [], () => []) { ModelReady = true };
+        main.Wizard = wizard;
+        wizard.NextCommand.Execute(null);
+        wizard.UseSrs = true;
+        Picture(window, "21-simpleradio");
+        while (!finished) wizard.NextCommand.Execute(null);
+        Assert.Equal(VoiceClient.Srs, app.Settings.VoiceClient);
+        window.Close();
+
+        var home = new MainWindow(app) { DataContext = new MainViewModel(app) };
+        home.Show();
+        Picture(home, "22-simpleradio-home");
+        home.Close();
+        var overlay = new OverlayWindow(app);
+        overlay.Show();
+        var marker = new WordMarker(null, []);
+        app.Overlay.Show(new Caption(1, RadioName.Uhf, CaptionState.Final, marker.Mark("Two's engaged, defensive."), new Speaker("a", "Viper 2"), "R1 251.000"));
+        app.Overlay.Show(new Caption(2, RadioName.Uhf, CaptionState.Final, marker.Mark("Copy, pushing."), new Speaker("b", "Cowboy 1"), "R2 305.000"));
+        app.Overlay.Show(new Caption(3, RadioName.Guard, CaptionState.Receiving, [], new Speaker("c", "Magic"), "R2 GUARD"));
+        Picture(overlay, "23-simpleradio-overlay");
+
+        using var page = new CaptionPage(app.Overlay, _ => { });
+        Assert.Null(page.Show(true));
+        using var http = new HttpClient();
+        var now = await http.GetStringAsync(CaptionPage.Address + "now", TestContext.Current.CancellationToken);
+        Assert.Contains("\"radioLabel\":\"R2 305.000\"", now);
+        overlay.Close();
+        return true; // Without a result, nothing waits for this.
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
     public Task A_sound_device_can_be_chosen() => Session.Dispatch(() =>
     {
         var app = Create();

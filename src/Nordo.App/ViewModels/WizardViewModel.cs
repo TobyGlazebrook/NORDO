@@ -108,13 +108,14 @@ public sealed partial class WizardViewModel : ObservableObject
     public partial string? FindProblem { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Progress), nameof(UseIvc), nameof(UseOpenFreq), nameof(UseOther), nameof(UseDevice))]
+    [NotifyPropertyChangedFor(nameof(Progress), nameof(UseIvc), nameof(UseOpenFreq), nameof(UseSrs), nameof(UseOther), nameof(UseDevice))]
     [NotifyCanExecuteChangedFor(nameof(NextCommand))]
     public partial VoiceClient Client { get; set; }
 
     // One for each radio button, which also says when it's been turned off.
     public bool UseIvc { get => Client == VoiceClient.Ivc; set { if (value) Client = VoiceClient.Ivc; } }
     public bool UseOpenFreq { get => Client == VoiceClient.OpenFreq; set { if (value) Client = VoiceClient.OpenFreq; } }
+    public bool UseSrs { get => Client == VoiceClient.Srs; set { if (value) Client = VoiceClient.Srs; } }
     public bool UseOther { get => Client == VoiceClient.Other; set { if (value) Client = VoiceClient.Other; } }
 
     public bool UseDevice { get => Client == VoiceClient.Device; set { if (value) Client = VoiceClient.Device; } }

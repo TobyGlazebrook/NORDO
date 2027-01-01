@@ -9,7 +9,7 @@ using Nordo.Core.Replies;
 
 namespace Nordo.Core.Setup;
 
-public enum VoiceClient { Ivc, OpenFreq, Other, Device }
+public enum VoiceClient { Ivc, OpenFreq, Other, Device, Srs }
 
 public sealed record OverlaySettings
 {
@@ -64,6 +64,7 @@ public sealed record Settings
         VoiceClient.Ivc => "IVC Client",
         VoiceClient.OpenFreq => OpenFreqProcess,
         VoiceClient.Other => OtherProcess,
+        VoiceClient.Srs => VoiceApp.Srs,
         _ => "",
     };
 
@@ -71,9 +72,13 @@ public sealed record Settings
     [JsonIgnore]
     public string ClientName => VoiceClient == VoiceClient.Device ? ListenDevice : VoiceApp.For(ProcessName).Name;
 
-    /// <summary>False for other voice apps and sound devices, which have no briefing, radios or transmit key that NordoBMS knows about.</summary>
+    /// <summary>False for other voice apps and sound devices, which have no briefing or transmit key that NordoBMS knows about.</summary>
     [JsonIgnore]
     public bool UsesBms => VoiceClient is VoiceClient.Ivc or VoiceClient.OpenFreq;
+
+    /// <summary>Whether calls can be labelled with their radio.</summary>
+    [JsonIgnore]
+    public bool ShowsRadios => UsesBms || VoiceClient == VoiceClient.Srs;
 
     [JsonIgnore]
     public bool BriefingInUse => UsesBms && UseBriefing;
@@ -89,6 +94,8 @@ public sealed record Settings
         VoiceClient = VoiceClient switch
         {
             VoiceClient.Other when string.IsNullOrWhiteSpace(OtherProcess) => VoiceClient.Ivc,
+            // Before SimpleRadio had a choice of its own, it was picked as another app.
+            VoiceClient.Other when OtherProcess.Equals(VoiceApp.Srs, StringComparison.OrdinalIgnoreCase) => VoiceClient.Srs,
             VoiceClient.Device when string.IsNullOrWhiteSpace(ListenDevice) => VoiceClient.Ivc,
             _ => VoiceClient,
         },

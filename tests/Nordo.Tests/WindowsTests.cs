@@ -233,7 +233,21 @@ public class WindowsTests(ITestOutputHelper output)
 
     /// <summary>Like Discord, this is two processes with one name, and the sound comes from the second.</summary>
     [Fact]
-    public async Task Captions_another_voice_app()
+    public Task Captions_another_voice_app() => CaptionsPretendApp("FakeDiscord", new Settings { VoiceClient = VoiceClient.Other, OtherProcess = "FakeDiscord" },
+        captions => Assert.All(captions, c => Assert.Equal((RadioName.Unknown, null), (c.Radio, c.RadioLabel))));
+
+    /// <summary>The whole path for SimpleRadio, apart from SimpleRadio itself.</summary>
+    [Fact]
+    public async Task Captions_SimpleRadio_with_the_radio_and_speaker()
+    {
+        using var srs = new FakeSrs(SrsFeed.Port);
+        // On guard, so this can't be mistaken for the sample calls' own radios.
+        using var reports = new Timer(_ => srs.Send((2, true, Guid.Empty.ToString(), "Magic 1")), null, 0, 200);
+        await CaptionsPretendApp("SR-ClientRadio", new Settings { VoiceClient = VoiceClient.Srs },
+            captions => Assert.All(captions, c => Assert.Equal((RadioName.Guard, "R2 GUARD", "Magic 1"), (c.Radio, c.RadioLabel, c.Speaker?.Name))));
+    }
+
+    private async Task CaptionsPretendApp(string name, Settings settings, Action<IReadOnlyCollection<Caption>> check)
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
         if (!OperatingSystem.IsWindows()) return; // For the compiler.
@@ -242,18 +256,19 @@ public class WindowsTests(ITestOutputHelper output)
         var store = new ModelStore(models, new HttpClient { Timeout = Timeout.InfiniteTimeSpan });
         if (!store.Ready) await store.EnsureAsync(new Progress<DownloadProgress>(), Stop);
         var folder = Directory.CreateTempSubdirectory().FullName;
-        var program = Path.Combine(folder, "FakeDiscord.exe");
+        var program = Path.Combine(folder, name + ".exe");
         File.Copy(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"), program);
         var go = Path.Combine(folder, "go");
         var sound = Path.Combine(AppContext.BaseDirectory, "calls.wav");
         var child = Path.Combine(folder, "child.ps1");
-        File.WriteAllText(child, $"while (!(Test-Path '{go}')) {{ Start-Sleep -Milliseconds 100 }}; (New-Object Media.SoundPlayer '{sound}').PlaySync()");
+        var loaded = Path.Combine(folder, "loaded");
+        File.WriteAllText(child, $"$player = New-Object Media.SoundPlayer '{sound}'; $player.Load(); Set-Content '{loaded}' ''; while (!(Test-Path '{go}')) {{ Start-Sleep -Milliseconds 100 }}; $player.PlaySync()");
+        var clock = Stopwatch.StartNew();
         using var parent = Process.Start(new ProcessStartInfo(program, $"-NoProfile -ExecutionPolicy Bypass -Command \"& '{program}' -NoProfile -ExecutionPolicy Bypass -File '{child}'\"") { CreateNoWindow = true })!;
         try
         {
             SessionStatus? status = null;
             var captions = new System.Collections.Concurrent.ConcurrentQueue<Caption>();
-            var settings = new Settings { VoiceClient = VoiceClient.Other, OtherProcess = "FakeDiscord" };
             var session = new CaptionSession(settings, store, new Log(Path.Combine(folder, "nordo.log")));
             session.StatusChanged += s => status = s;
             session.CaptionChanged += captions.Enqueue;
@@ -261,11 +276,16 @@ public class WindowsTests(ITestOutputHelper output)
             var running = session.RunAsync(stop.Token);
             await Until(() => status is { State: SessionState.Listening });
             Assert.Null(status!.Warning);
-            Assert.Equal(parent.Id, CaptionSession.FindProcess("FakeDiscord"));
+            Assert.Equal(parent.Id, CaptionSession.FindProcess(name));
+            // Windows can take many seconds to start a new program, which isn't what this tests.
+            await Until(() => File.Exists(loaded), seconds: 60);
+            output.WriteLine($"Player ready after {clock.ElapsedMilliseconds} ms");
+            clock.Restart();
             File.WriteAllText(go, "");
             try { await Until(() => captions.Count(c => c.State == CaptionState.Final) >= 2); }
             finally { foreach (var caption in captions) output.WriteLine($"{caption.Id} {caption.Radio} {caption.State} {caption.Text}"); }
-            Assert.All(captions, c => Assert.Equal(RadioName.Unknown, c.Radio));
+            output.WriteLine($"Two calls captioned {clock.ElapsedMilliseconds} ms after the sound was started");
+            check(captions);
 
             // It closes, and captions wait for it to come back.
             parent.Kill(entireProcessTree: true);
@@ -331,9 +351,9 @@ public class WindowsTests(ITestOutputHelper output)
 
     private static string Program => Path.Combine(AppContext.BaseDirectory, "NordoBMS.exe");
 
-    private static async Task Until(Func<bool> ready)
+    private static async Task Until(Func<bool> ready, int seconds = 20)
     {
-        for (var i = 0; i < 800 && !ready(); i++) await Task.Delay(25);
+        for (var i = 0; i < seconds * 40 && !ready(); i++) await Task.Delay(25);
         Assert.True(ready());
     }
 

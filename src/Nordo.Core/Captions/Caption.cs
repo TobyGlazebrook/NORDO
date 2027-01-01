@@ -21,7 +21,7 @@ public enum Emphasis { None, OwnCallsign, Urgent }
 
 public sealed record CaptionWord(string Text, Emphasis Emphasis = Emphasis.None);
 
-public sealed record Caption(long Id, RadioName Radio, CaptionState State, IReadOnlyList<CaptionWord> Words, Speaker? Speaker = null)
+public sealed record Caption(long Id, RadioName Radio, CaptionState State, IReadOnlyList<CaptionWord> Words, Speaker? Speaker = null, string? RadioLabel = null)
 {
     public string Text => string.Join(' ', Words.Select(w => w.Text));
 }
