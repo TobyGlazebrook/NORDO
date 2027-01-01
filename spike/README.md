@@ -34,7 +34,7 @@ You should see the same nine calls. Play music in another app too: it should not
 
 ## Prepare IVC
 
-Close IVC, back up `IVC Client.ini` in the `Bin\x86\IVC` folder of your BMS install, then set:
+Close IVC, back up `IVC Client.ini` in the `Bin\x64\IVC` folder of your BMS install, then set:
 
 ```ini
 offset = 2
@@ -44,7 +44,7 @@ hiss-level = -40
 log = 1
 ```
 
-If the file doesn't exist, create it. Remove any `#` in front of these lines, as it disables them.
+Restart the IVC client afterwards. If the file doesn't exist, create it. Remove any `#` in front of these lines, as it disables them.
 
 ## Test live
 
