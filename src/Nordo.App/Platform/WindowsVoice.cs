@@ -50,22 +50,37 @@ internal sealed class WindowsVoice(Func<ReplySettings> settings) : ISpeechVoice
         var words = new List<SpokenWord>();
         using var completed = new ManualResetEventSlim();
         synthesizer.SpeakProgress += (_, word) => { lock (words) words.Add(new SpokenWord(word.AudioPosition, word.CharacterPosition + word.CharacterCount)); };
+        // Mouth shapes, which come with how long they really last.
+        var shapes = new List<(TimeSpan Position, TimeSpan Length)>();
+        synthesizer.VisemeReached += (_, shape) => { lock (words) shapes.Add((shape.AudioPosition, shape.Duration)); };
         synthesizer.SpeakCompleted += (_, _) => completed.Set();
         synthesizer.Speak(text);
         completed.Wait(TimeSpan.FromMilliseconds(500)); // The last words can be reported after it returns.
         synthesizer.SetOutputToNull();
         var samples = new short[sound.Length / 2];
         Buffer.BlockCopy(sound.GetBuffer(), 0, samples, 0, samples.Length * 2);
-        // System.Speech counts the bytes it wrote at our rate, then divides by the rate of the voice's own sound. Undo that.
-        var own = synthesizer.Voice.SupportedAudioFormats.FirstOrDefault()?.AverageBytesPerSecond ?? 0;
-        var scale = (double)own / (Rate * 2);
         lock (words)
         {
+            // System.Speech counts the bytes it wrote at our rate, then divides by the rate of the voice's own sound. Undo that.
+            var scale = OwnRate(shapes) / (double)Rate;
             var timed = words.Where(w => w.End > 0 && w.End <= text.Length).Select(w => w with { Start = w.Start * scale }).OrderBy(w => w.Start).ToList();
-            // A voice that doesn't say its rate, or says the wrong one, gets evenly spread words instead.
-            var makesSense = own > 0 && timed.Count > 0 && timed[^1].Start.TotalSeconds < samples.Length / (double)Rate;
+            // If that can't be worked out, the words are spread evenly instead.
+            var makesSense = scale > 0 && timed.Count > 0 && timed[^1].Start.TotalSeconds < samples.Length / (double)Rate;
             return new Speech(samples, makesSense ? timed : []);
         }
+    }
+
+    /// <summary>Few voices say what rate their own sound has, so work it out from how far the reported positions are stretched.</summary>
+    /// <returns>Samples a second, or 0 if it isn't clear.</returns>
+    internal static int OwnRate(IReadOnlyList<(TimeSpan Position, TimeSpan Length)> shapes)
+    {
+        if (shapes.Count < 2) return 0;
+        var real = shapes.Take(shapes.Count - 1).Sum(s => s.Length.TotalSeconds);
+        var reported = (shapes[^1].Position - shapes[0].Position).TotalSeconds;
+        if (real <= 0 || reported <= 0) return 0;
+        var measured = Rate * real / reported;
+        var nearest = new[] { 8000, 11_025, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000 }.MinBy(r => Math.Abs(r - measured));
+        return Math.Abs(nearest - measured) < nearest * 0.04 ? nearest : 0;
     }
 
     /// <summary>Takes off the silence at each end, so the radio isn't held open for nothing, and evens out how loud voices are.</summary>

@@ -59,10 +59,24 @@ public class WindowsTests(ITestOutputHelper output)
         Assert.True(fast.Length < normal.Length);
     }
 
+    [Theory]
+    [InlineData(3.0, 16_000)]
+    [InlineData(2.1769, 22_050)]
+    [InlineData(1.0, 48_000)]
+    [InlineData(2.6, 0)]
+    public void Works_out_the_rate_of_the_voice(double stretch, int rate)
+    {
+        var lengths = new[] { 50, 80, 110, 64, 90 };
+        var shapes = lengths.Select((length, i) => (TimeSpan.FromMilliseconds(lengths.Take(i).Sum() * stretch), TimeSpan.FromMilliseconds(length))).ToList();
+        Assert.Equal(rate, WindowsVoice.OwnRate(shapes));
+        Assert.Equal(0, WindowsVoice.OwnRate(shapes[..1]));
+    }
+
     [Fact]
     public void Knows_when_each_word_is_said()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
+        if (!OperatingSystem.IsWindows()) return; // For the compiler.
         const string text = "Viper one two, copy";
         var timed = 0;
         foreach (var voice in WindowsVoice.Installed())
@@ -84,10 +98,17 @@ public class WindowsTests(ITestOutputHelper output)
             output.WriteLine($"{voice} at speed {speed}: {speech.Length.TotalMilliseconds:F0} ms long, \"copy\" heard at {copy.TotalMilliseconds:F0} ms. {string.Join(", ", speech.Words.Select(w => $"{text[..w.End]} at {w.Start.TotalMilliseconds:F0} ms"))}");
             if (speech.Words.Count == 0) continue;
             timed++;
+            Assert.True(speech.Words[^1].Start < speech.Length);
             Assert.Equal(["Viper", "Viper one", "Viper one two", "Viper one two, copy"], speech.Words.Select(w => text[..w.End].TrimEnd(',', ' ')));
             Assert.InRange((copy - speech.Words[^1].Start).TotalMilliseconds, -100, 200);
         }
-        Assert.NotEqual(0, timed);
+        using var synthesizer = new System.Speech.Synthesis.SpeechSynthesizer();
+        synthesizer.SetOutputToAudioStream(new MemoryStream(), new System.Speech.AudioFormat.SpeechAudioFormatInfo(48_000, System.Speech.AudioFormat.AudioBitsPerSample.Sixteen, System.Speech.AudioFormat.AudioChannel.Mono));
+        var shapes = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        synthesizer.VisemeReached += (_, shape) => shapes.Enqueue($"{shape.AudioPosition.TotalMilliseconds:F0}+{shape.Duration.TotalMilliseconds:F0}");
+        synthesizer.Speak(text);
+        output.WriteLine($"Mouth shapes at speed 0: {string.Join(" ", shapes)}"); // For when the rate can't be worked out.
+        Assert.Equal(WindowsVoice.Installed().Count * 2, timed);
     }
 
     [Fact]
